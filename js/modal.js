@@ -103,7 +103,7 @@ function wireKeyboardAvoidance(hostEl) {
 // views/workflow.js's CALENDAR section) — just a title, an optional project
 // link, and notes. Whether it's been scheduled is tracked separately (a
 // checkbox on the Calendar list itself), not through this form.
-export async function openItemForm({ item = null, type, defaults = {}, onSaved, focusSection = false }) {
+export async function openItemForm({ item = null, type, defaults = {}, onSaved, focusSection = false, focusContext = false }) {
   const projects = (await DB.getAll('projects')).filter((p) => p.status !== 'completed');
   const sections = type === 'someday' ? await DB.getByIndex('sections', 'view', type) : [];
   const contextSuggestions = ['next-action', 'waiting-for'].includes(type) ? await distinctContexts() : [];
@@ -202,8 +202,9 @@ export async function openItemForm({ item = null, type, defaults = {}, onSaved, 
   // category/section field (whichever this type actually renders) instead
   // of re-focusing the already-answered Title field.
   const sectionTarget = focusSection ? form.querySelector('select[name="sectionName"], input[name="category"]') : null;
-  // A brand-new Next Action starts with the cursor in Context instead of Title.
-  const contextTarget = !isEdit && type === 'next-action' ? form.querySelector('input[name="context"]') : null;
+  // A brand-new Next Action (or one just created via Clarify, where the
+  // title is already filled in) starts with the cursor in Context.
+  const contextTarget = (!isEdit || focusContext) && type === 'next-action' ? form.querySelector('input[name="context"]') : null;
   autoFocusField(sectionTarget || contextTarget || form.querySelector('input,textarea'));
 }
 

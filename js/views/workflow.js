@@ -390,7 +390,7 @@ export async function renderClarify() {
     toast('Processed');
     if (openEditorAfter) {
       const updated = await DB.get('items', current.id);
-      openItemForm({ item: updated, type: updated.type, onSaved: () => refresh(renderClarify), focusSection });
+      openItemForm({ item: updated, type: updated.type, onSaved: () => refresh(renderClarify), focusSection, focusContext: updated.type === 'next-action' });
     } else {
       refresh(renderClarify);
     }
