@@ -202,9 +202,11 @@ export async function openItemForm({ item = null, type, defaults = {}, onSaved, 
   // category/section field (whichever this type actually renders) instead
   // of re-focusing the already-answered Title field.
   const sectionTarget = focusSection ? form.querySelector('select[name="sectionName"], input[name="category"]') : null;
-  // A brand-new Next Action (or one just created via Clarify, where the
-  // title is already filled in) starts with the cursor in Context.
-  const contextTarget = (!isEdit || focusContext) && type === 'next-action' ? form.querySelector('input[name="context"]') : null;
+  // A Next Action whose title is already filled in (e.g. just created via
+  // Clarify) starts with the cursor in Context; otherwise it starts in Title.
+  const titleFilled = !!(data.title && String(data.title).trim());
+  const contextTarget = (!isEdit || focusContext) && type === 'next-action' && (titleFilled || focusContext)
+    ? form.querySelector('input[name="context"]') : null;
   autoFocusField(sectionTarget || contextTarget || form.querySelector('input,textarea'));
 }
 
