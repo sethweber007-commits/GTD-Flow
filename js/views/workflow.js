@@ -3,8 +3,6 @@ import { el, toast, formatDate, isPast, isToday, downloadTextFile, mdEscape, pro
 import { openItemForm, openProjectForm, openSectionForm, confirmModal, pickSomedaySection, openModal, closeModal } from '../modal.js';
 import { navigate } from '../router.js';
 import { Drive } from '../drive.js';
-import { Calendar } from '../calendar.js';
-import { GTasks } from '../gtasks.js';
 import { iconSvg } from '../icons.js';
 
 function root() {
@@ -122,76 +120,6 @@ function localDay() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-// Read-only Google Tasks block inside the Today card: tasks due today or
-// overdue. Fills itself asynchronously; never opens a sign-in popup on render.
-function gtasksBlock() {
-  if (!GTasks.isConfigured()) return null;
-  const box = el('div', { class: 'gtasks-block' });
-  const today = localDay();
-  const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
-  const paintTasks = (data, { stale, error } = {}) => {
-    box.innerHTML = '';
-    const tasks = (data?.tasks || []).filter((t) => t.due <= today);
-    const bar = el('div', { class: 'gtasks-head' }, [
-      el('span', {}, 'Google Tasks'),
-      el('span', { class: 'calendar-actions' }, [
-        el('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => load(true) }, stale ? 'Reconnect' : 'Refresh'),
-        el('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => { GTasks.disconnect(); refresh(renderInbox); } }, 'Disconnect'),
-      ]),
-    ]);
-    box.appendChild(bar);
-    if (error) box.appendChild(el('div', { class: 'goal-summary-empty' }, error));
-    if (stale && data) box.appendChild(el('div', { class: 'goal-summary-empty' }, `Showing tasks from ${fmtTime(data.fetchedAt)} — tap Reconnect to update`));
-    if (data && !tasks.length) box.appendChild(el('div', { class: 'goal-summary-empty' }, 'No Google Tasks due today'));
-    tasks.forEach((t) => {
-      const title = t.link ? el('a', { href: t.link, target: '_blank', rel: 'noopener', class: 'calendar-title' }, t.title) : el('span', { class: 'calendar-title' }, t.title);
-      box.appendChild(el('div', { class: 'today-row gtask-row' }, [
-        el('span', { class: 'priority-summary-mark' }, '•'),
-        el('span', { class: 'today-text' }, [title, t.list ? el('span', { class: 'calendar-loc' }, ` ${t.list}`) : null]),
-        t.due < today ? el('span', { class: 'gtask-overdue' }, 'overdue') : null,
-      ]));
-    });
-  };
-
-  const paintConnect = (msg) => {
-    box.innerHTML = '';
-    box.appendChild(el('div', { class: 'gtasks-head' }, [el('span', {}, 'Google Tasks')]));
-    box.appendChild(el('div', { class: 'goal-summary-empty' }, msg || 'Show tasks due today (read-only)'));
-    box.appendChild(el('button', {
-      type: 'button', class: 'btn btn-ghost btn-small calendar-connect',
-      onclick: async () => {
-        try { await GTasks.connect(); await load(false); }
-        catch (e) { toast('Could not connect Google Tasks', 'error'); }
-      },
-    }, 'Connect Google Tasks'));
-  };
-
-  async function load(userInitiated) {
-    const cached = GTasks.cached();
-    if (!GTasks.isConnected()) { paintConnect(); return; }
-    if (!GTasks.hasLiveToken()) {
-      if (userInitiated) {
-        try { await GTasks.connect(); } catch (e) { paintTasks(cached, { stale: true, error: 'Could not reconnect to Google Tasks' }); return; }
-      } else {
-        if (cached) paintTasks(cached, { stale: true }); else paintConnect('Tap to reconnect Google Tasks');
-        return;
-      }
-    }
-    if (cached) paintTasks(cached);
-    else { box.innerHTML = ''; box.appendChild(el('div', { class: 'goal-summary-empty' }, 'Loading Google Tasks…')); }
-    try {
-      paintTasks(await GTasks.fetchDue());
-    } catch (e) {
-      if (e.code === 401) paintTasks(cached, { stale: true, error: 'Google Tasks sign-in expired' });
-      else paintTasks(cached, { stale: !!cached, error: navigator.onLine ? 'Could not load Google Tasks' : 'Offline — showing last loaded tasks' });
-    }
-  }
-
-  load(false);
-  return box;
-}
-
 async function todaySummary() {
   const day = localDay();
   let items = (await DB.getAll('flywheel')).filter((i) => i.list === 'today');
@@ -223,9 +151,6 @@ async function todaySummary() {
     ]));
   });
 
-  const gt = gtasksBlock();
-  if (gt) card.appendChild(gt);
-
   const form = el('form', { class: 'today-add' }, [
     el('input', { type: 'text', name: 'today', placeholder: 'Add to today… (press Enter)' }),
     el('button', { type: 'submit', class: 'btn btn-ghost btn-small' }, 'Add'),
@@ -238,80 +163,6 @@ async function todaySummary() {
     refresh(renderInbox);
   });
   card.appendChild(form);
-  return card;
-}
-
-// Read-only Google Calendar card (today's events). Returns immediately and
-// fills itself in asynchronously so the Inbox never waits on the network.
-// It never triggers a sign-in popup on its own — only the Connect/Refresh
-// buttons do.
-function calendarCard() {
-  if (!Calendar.isConfigured()) return null;
-  const card = el('div', { class: 'goal-summary calendar-card' });
-  const body = el('div', {});
-  const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
-  const head = (extra) => el('div', { class: 'goal-summary-head' }, [el('span', { html: iconSvg('calendar', 15) }), ' Calendar — Today', extra].filter(Boolean));
-
-  const paint = ({ data, stale, error }) => {
-    card.innerHTML = '';
-    const actions = el('span', { class: 'calendar-actions' }, [
-      el('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => load(true) }, stale ? 'Reconnect' : 'Refresh'),
-      el('button', { type: 'button', class: 'btn btn-ghost btn-small', onclick: () => { Calendar.disconnect(); renderInbox(); } }, 'Disconnect'),
-    ]);
-    card.appendChild(head(actions));
-    if (error) card.appendChild(el('div', { class: 'goal-summary-empty' }, error));
-    if (stale && data) card.appendChild(el('div', { class: 'goal-summary-empty' }, `Showing events from ${fmtTime(data.fetchedAt)} — tap Reconnect to update`));
-    if (!data) return;
-    if (!data.events.length) card.appendChild(el('div', { class: 'goal-summary-empty' }, 'No events today'));
-    data.events.forEach((ev) => {
-      const when = ev.allDay ? 'All day' : fmtTime(ev.start);
-      const title = ev.link
-        ? el('a', { href: ev.link, target: '_blank', rel: 'noopener', class: 'calendar-title' }, ev.title)
-        : el('span', { class: 'calendar-title' }, ev.title);
-      card.appendChild(el('div', { class: 'calendar-row' }, [
-        el('span', { class: 'calendar-time' }, when),
-        el('span', { class: 'calendar-main' }, [title, ev.location ? el('span', { class: 'calendar-loc' }, ev.location) : null]),
-      ]));
-    });
-  };
-
-  const paintConnect = (msg) => {
-    card.innerHTML = '';
-    card.appendChild(head());
-    card.appendChild(el('div', { class: 'goal-summary-empty' }, msg || 'See today’s events here (read-only)'));
-    card.appendChild(el('button', {
-      type: 'button', class: 'btn btn-ghost btn-small calendar-connect',
-      onclick: async () => {
-        try { await Calendar.connect(); await load(false); }
-        catch (e) { toast('Could not connect Google Calendar', 'error'); }
-      },
-    }, 'Connect Google Calendar'));
-  };
-
-  async function load(userInitiated) {
-    const cached = Calendar.cachedToday();
-    if (!Calendar.isConnected()) { paintConnect(); return; }
-    if (!Calendar.hasLiveToken()) {
-      if (userInitiated) {
-        try { await Calendar.connect(); } catch (e) { paint({ data: cached, stale: true, error: 'Could not reconnect to Google Calendar' }); return; }
-      } else {
-        // No popups on render: show cached (stale) data and let the user reconnect.
-        if (cached) paint({ data: cached, stale: true }); else paintConnect('Tap to reconnect Google Calendar');
-        return;
-      }
-    }
-    if (cached) paint({ data: cached });
-    else { card.innerHTML = ''; card.appendChild(head()); card.appendChild(el('div', { class: 'goal-summary-empty' }, 'Loading…')); }
-    try {
-      paint({ data: await Calendar.fetchToday() });
-    } catch (e) {
-      if (e.code === 401) paint({ data: cached, stale: true, error: 'Calendar sign-in expired' });
-      else paint({ data: cached, stale: !!cached, error: navigator.onLine ? 'Could not load calendar' : 'Offline — showing last loaded events' });
-    }
-  }
-
-  load(false);
   return card;
 }
 
@@ -340,8 +191,6 @@ export async function renderInbox() {
   );
   r.appendChild(await prioritiesSummary());
   r.appendChild(await todaySummary());
-  const calCard = calendarCard();
-  if (calCard) r.appendChild(calCard);
   if (items.length) r.appendChild(el('button', { class: 'btn btn-primary clarify-btn', onclick: () => navigate('/clarify') }, iconLabel('compass', `Clarify (${items.length})`)));
   r.appendChild(quickForm);
 

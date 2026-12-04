@@ -66,8 +66,7 @@ This is a one-time, ~5 minute setup:
    anything (e.g. "GTD Flow") → **Create**. Wait a few seconds, then make
    sure it's selected.
 3. In the left menu, go to **APIs & Services → Library**. Search for
-   **"Google Drive API"** and click **Enable**. To use the optional Inbox
-   Calendar card, also enable **"Google Calendar API"** (Calendar card) and **"Google Tasks API"** (tasks in the Today card) here.
+   **"Google Drive API"** and click **Enable**.
 4. Go to **APIs & Services → OAuth consent screen**.
    - User Type: **External** → Create.
    - Fill in an App name (e.g. "GTD Flow"), your email as the support
@@ -75,8 +74,6 @@ This is a one-time, ~5 minute setup:
      Continue**.
    - Scopes: click **Add or Remove Scopes**, search for `drive.file`,
      check `.../auth/drive.file` → **Update** → **Save and Continue**.
-     For the Calendar card also add `.../auth/calendar.readonly`, and for
-     Google Tasks in Today add `.../auth/tasks.readonly`.
    - Test users: click **Add Users** and add your own Google account's
      email → **Save and Continue**. (Because this is a personal app that
      hasn't gone through Google's public-app review, only accounts listed
