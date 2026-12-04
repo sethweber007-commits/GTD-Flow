@@ -34,7 +34,10 @@ export const Cleanup = {
     // deletion, never cause a premature one.
     const items = await DB.getAll('items');
     for (const item of items) {
-      if (item.completed && isOld(item.completedAt || item.updatedAt, cutoff)) {
+      // Cleared Reference items (soft-deleted by Reference > Clear all) are
+      // hard-deleted once the 30-day restore window has passed.
+      const expiredClear = item.type === 'cleared-reference' && isOld(item.clearedAt || item.updatedAt, cutoff);
+      if (expiredClear || (item.completed && isOld(item.completedAt || item.updatedAt, cutoff))) {
         await DB.remove('items', item.id);
       }
     }

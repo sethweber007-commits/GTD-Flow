@@ -1233,21 +1233,63 @@ function referenceToMarkdown(items) {
   return md;
 }
 
+async function restoreReference(it) {
+  const { clearedAt, ...rest } = it;
+  await DB.put('items', { ...rest, type: 'reference' });
+}
+
+function openClearedReferenceModal(cleared) {
+  const DAY = 24 * 60 * 60 * 1000;
+  const daysLeft = (it) => Math.max(0, Math.ceil(30 - (Date.now() - new Date(it.clearedAt || it.updatedAt).getTime()) / DAY));
+  const sorted = [...cleared].sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.title.localeCompare(b.title));
+  const wrap = el('div', { class: 'form' }, [
+    el('h3', {}, `Recently cleared (${sorted.length})`),
+    el('p', {}, 'Restorable for 30 days after clearing, then deleted for good.'),
+    el('div', { class: 'list', style: 'max-height:50vh;overflow:auto' }, sorted.map((it) =>
+      el('div', { class: 'card' }, [
+        el('div', {}, [
+          el('strong', {}, it.title),
+          el('div', { class: 'muted' }, `${it.category || 'Uncategorized'} · ${daysLeft(it)} day${daysLeft(it) === 1 ? '' : 's'} left`),
+        ]),
+        el('button', { class: 'btn btn-ghost', onclick: async () => { await restoreReference(it); closeModal(); toast('Restored'); refresh(renderReference); } }, 'Restore'),
+      ])
+    )),
+    el('div', { class: 'form-actions' }, [
+      el('button', { class: 'btn btn-ghost', onclick: closeModal }, 'Close'),
+      el('button', { class: 'btn btn-primary', onclick: async () => {
+        for (const it of sorted) await restoreReference(it);
+        closeModal();
+        toast(`Restored ${sorted.length}`);
+        refresh(renderReference);
+      } }, 'Restore all'),
+    ]),
+  ]);
+  openModal(wrap);
+}
+
 export async function renderReference() {
   const items = await DB.getByIndex('items', 'type', 'reference');
+  const cleared = await DB.getByIndex('items', 'type', 'cleared-reference');
   const r = root();
   r.innerHTML = '';
   r.appendChild(
     pageHeader('Reference', 'Non-actionable material worth keeping, filed by topic.', [
       el('button', { class: 'btn btn-ghost', onclick: () => downloadTextFile('gtd-reference.md', referenceToMarkdown(items)) }, iconLabel('download', 'Export .md')),
+      cleared.length ? el('button', {
+        class: 'btn btn-ghost',
+        onclick: () => openClearedReferenceModal(cleared),
+      }, iconLabel('refresh', `Recently cleared (${cleared.length})`)) : null,
       items.length ? el('button', {
         class: 'btn btn-ghost',
         onclick: async () => {
-          const msg = `Delete all ${items.length} reference item${items.length === 1 ? '' : 's'}? Export first if you want to keep them. This can't be undone.`;
+          const msg = `Clear all ${items.length} reference item${items.length === 1 ? '' : 's'}? They stay restorable from "Recently cleared" for 30 days, then are deleted for good.`;
           if (!(await confirmModal(msg))) return;
-          // DB.remove (not a bulk clear) so each delete records a sync tombstone.
-          for (const it of items) await DB.remove('items', it.id);
-          toast('Reference cleared');
+          // Soft-clear: changing type hides them from every view and syncs
+          // as an ordinary edit. Cleanup.pruneOldCompleted hard-deletes them
+          // (with a tombstone) once clearedAt is 30 days old.
+          const clearedAt = new Date().toISOString();
+          for (const it of items) await DB.put('items', { ...it, type: 'cleared-reference', clearedAt });
+          toast('Reference cleared — restorable for 30 days');
           refresh(renderReference);
         },
       }, iconLabel('trash', 'Clear all')) : null,
