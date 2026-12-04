@@ -110,6 +110,62 @@ async function prioritiesSummary() {
   return card;
 }
 
+// Interactive "Today" card between the weekly priorities and the capture box.
+// Records live in the 'flywheel' store ({ list: 'today', text, order, checked,
+// checkedOn }) so they sync like the other flywheel lines. Auto-clear: a
+// checked item is deleted the first time the Inbox renders on a later local
+// day than the one it was checked on; unchecked items carry over.
+function localDay() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+async function todaySummary() {
+  const day = localDay();
+  let items = (await DB.getAll('flywheel')).filter((i) => i.list === 'today');
+  const stale = items.filter((i) => i.checked && i.checkedOn !== day);
+  for (const it of stale) await DB.remove('flywheel', it.id);
+  items = items
+    .filter((i) => !stale.includes(i))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.createdAt || '').localeCompare(b.createdAt || ''));
+
+  const card = el('div', { class: 'goal-summary today-card' });
+  card.appendChild(el('div', { class: 'goal-summary-head' }, [el('span', { html: iconSvg('flag', 15) }), ' Today']));
+  if (!items.length) card.appendChild(el('div', { class: 'goal-summary-empty' }, 'Nothing on your list for today yet'));
+  items.forEach((it) => {
+    card.appendChild(el('div', { class: 'today-row' + (it.checked ? ' done' : '') }, [
+      el('input', {
+        type: 'checkbox',
+        checked: !!it.checked,
+        onchange: async (e) => {
+          await DB.put('flywheel', { ...it, checked: e.target.checked, checkedOn: e.target.checked ? localDay() : null });
+          refresh(renderInbox);
+        },
+      }),
+      el('span', { class: 'today-text' }, it.text),
+      el('button', {
+        type: 'button', class: 'icon-btn', title: 'Remove', 'aria-label': 'Remove',
+        html: iconSvg('trash', 14),
+        onclick: async () => { await DB.remove('flywheel', it.id); refresh(renderInbox); },
+      }),
+    ]));
+  });
+
+  const form = el('form', { class: 'today-add' }, [
+    el('input', { type: 'text', name: 'today', placeholder: 'Add to today… (press Enter)' }),
+    el('button', { type: 'submit', class: 'btn btn-ghost btn-small' }, 'Add'),
+  ]);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = new FormData(form).get('today')?.toString().trim();
+    if (!text) return;
+    await DB.add('flywheel', { list: 'today', text, order: items.length, checked: false });
+    refresh(renderInbox);
+  });
+  card.appendChild(form);
+  return card;
+}
+
 export async function renderInbox() {
   const items = (await DB.getByIndex('items', 'type', 'inbox')).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const r = root();
@@ -136,6 +192,7 @@ export async function renderInbox() {
     ].filter(Boolean))
   );
   r.appendChild(await prioritiesSummary());
+  r.appendChild(await todaySummary());
   r.appendChild(quickForm);
 
   const list = el('div', { class: 'list' });

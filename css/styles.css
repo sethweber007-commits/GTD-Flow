@@ -600,6 +600,12 @@ select.clarify-input { background: var(--surface); }
 .priority-summary-row { display: flex; gap: 8px; padding: 3px 0; font-size: 14px; }
 .priority-summary-row.done { color: var(--muted); text-decoration: line-through; }
 .priority-summary-mark { width: 12px; flex: none; text-align: center; }
+.today-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 14px; }
+.today-row .today-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.today-row.done .today-text { color: var(--muted); text-decoration: line-through; }
+.today-add { display: flex; gap: 8px; margin-top: 8px; }
+.today-add input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); font-size: 14px; }
+.today-add input:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
 
 /* Flywheel */
 .flywheel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
