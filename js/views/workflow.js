@@ -1240,8 +1240,19 @@ export async function renderReference() {
   r.appendChild(
     pageHeader('Reference', 'Non-actionable material worth keeping, filed by topic.', [
       el('button', { class: 'btn btn-ghost', onclick: () => downloadTextFile('gtd-reference.md', referenceToMarkdown(items)) }, iconLabel('download', 'Export .md')),
+      items.length ? el('button', {
+        class: 'btn btn-ghost',
+        onclick: async () => {
+          const msg = `Delete all ${items.length} reference item${items.length === 1 ? '' : 's'}? Export first if you want to keep them. This can't be undone.`;
+          if (!(await confirmModal(msg))) return;
+          // DB.remove (not a bulk clear) so each delete records a sync tombstone.
+          for (const it of items) await DB.remove('items', it.id);
+          toast('Reference cleared');
+          refresh(renderReference);
+        },
+      }, iconLabel('trash', 'Clear all')) : null,
       el('button', { class: 'btn btn-primary', onclick: () => openItemForm({ type: 'reference', onSaved: () => refresh(renderReference) }) }, iconLabel('plus', 'File something')),
-    ])
+    ].filter(Boolean))
   );
 
   const searchBox = el('input', { type: 'search', placeholder: 'Search reference material…', class: 'search-box' });
