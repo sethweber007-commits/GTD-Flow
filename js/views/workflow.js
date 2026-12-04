@@ -262,12 +262,11 @@ export async function renderInbox() {
   });
 
   r.appendChild(
-    pageHeader('Inbox', 'Capture first, decide later. Nothing here is organized yet.', [
-      items.length ? el('button', { class: 'btn btn-primary', onclick: () => navigate('/clarify') }, iconLabel('compass', `Clarify (${items.length})`)) : null,
-    ].filter(Boolean))
+    pageHeader('Inbox', 'Capture first, decide later. Nothing here is organized yet.')
   );
   r.appendChild(await prioritiesSummary());
   r.appendChild(await todaySummary());
+  if (items.length) r.appendChild(el('button', { class: 'btn btn-primary clarify-btn', onclick: () => navigate('/clarify') }, iconLabel('compass', `Clarify (${items.length})`)));
   const calCard = calendarCard();
   if (calCard) r.appendChild(calCard);
   r.appendChild(quickForm);

@@ -600,6 +600,7 @@ select.clarify-input { background: var(--surface); }
 .priority-summary-row { display: flex; gap: 8px; padding: 3px 0; font-size: 14px; }
 .priority-summary-row.done { color: var(--muted); text-decoration: line-through; }
 .priority-summary-mark { width: 12px; flex: none; text-align: center; }
+.clarify-btn { display: flex; margin: 0 0 14px; }
 .calendar-card .goal-summary-head { justify-content: flex-start; }
 .calendar-actions { margin-left: auto; display: inline-flex; gap: 4px; text-transform: none; letter-spacing: 0; }
 .calendar-row { display: flex; gap: 10px; padding: 3px 0; font-size: 14px; }
