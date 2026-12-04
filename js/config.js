@@ -18,6 +18,10 @@ export const CONFIG = {
   // Requires the Google Calendar API to be enabled in the same Cloud project.
   GOOGLE_CALENDAR_SCOPE: 'https://www.googleapis.com/auth/calendar.readonly',
 
+  // Read-only Google Tasks scope, used to show tasks due today/overdue in the
+  // Inbox "Today" card. Requires the Google Tasks API enabled in the same project.
+  GOOGLE_TASKS_SCOPE: 'https://www.googleapis.com/auth/tasks.readonly',
+
   // Name of the folder created in the user's Drive to hold backups.
   DRIVE_BACKUP_FOLDER: 'GTD PWA Backups',
 
