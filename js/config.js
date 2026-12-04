@@ -14,6 +14,10 @@ export const CONFIG = {
   // screen simple and avoids Google's app-verification review process.
   GOOGLE_DRIVE_SCOPE: 'https://www.googleapis.com/auth/drive.file',
 
+  // Read-only Google Calendar scope, used for the Inbox "Calendar" card.
+  // Requires the Google Calendar API to be enabled in the same Cloud project.
+  GOOGLE_CALENDAR_SCOPE: 'https://www.googleapis.com/auth/calendar.readonly',
+
   // Name of the folder created in the user's Drive to hold backups.
   DRIVE_BACKUP_FOLDER: 'GTD PWA Backups',
 
