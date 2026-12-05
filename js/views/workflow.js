@@ -189,10 +189,10 @@ export async function renderInbox() {
   r.appendChild(
     pageHeader('Inbox', 'Capture first, decide later. Nothing here is organized yet.')
   );
-  r.appendChild(await prioritiesSummary());
-  r.appendChild(await todaySummary());
   if (items.length) r.appendChild(el('button', { class: 'btn btn-primary clarify-btn', onclick: () => navigate('/clarify') }, iconLabel('compass', `Clarify (${items.length})`)));
   r.appendChild(quickForm);
+  r.appendChild(await prioritiesSummary());
+  r.appendChild(await todaySummary());
 
   const list = el('div', { class: 'list' });
   if (!items.length) list.appendChild(emptyState('Inbox zero! Capture whatever is on your mind above.'));
