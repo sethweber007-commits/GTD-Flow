@@ -70,6 +70,7 @@ async function main() {
   // registering the service worker that makes the app work offline in the
   // first place.
   Sync.init();
+  wireReconnectButton();
   Drive.init().catch((e) => console.warn('Drive init:', e.message));
   // After Sync.init() so its change listener is already wired — any records
   // this sweep removes/unlinks get picked up by the same debounce that
@@ -79,6 +80,20 @@ async function main() {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./service-worker.js').catch((e) => console.warn('SW registration failed', e));
   }
+}
+
+// Top-bar "Reconnect Drive" button: shown only when a silent token renewal
+// failed (status.needsReconnect). Tapping it is a user gesture, so Google's
+// full sign-in popup is allowed; Sync's signed-in listener then syncs.
+function wireReconnectButton() {
+  const btn = document.getElementById('reconnect-btn');
+  if (!btn) return;
+  Drive.onStatus((s) => { btn.hidden = !s.needsReconnect; });
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try { await Drive.signIn(); } catch (e) { console.warn('Reconnect failed:', e.message || e); }
+    btn.disabled = false;
+  });
 }
 
 // One-time backfill for the old "activated" gate: project actions used to

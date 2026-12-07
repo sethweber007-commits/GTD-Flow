@@ -139,7 +139,7 @@ export const Sync = {
     });
 
     window.addEventListener('online', () => {
-      this.syncNow().catch((e) => console.error('Online sync failed', e));
+      Drive.reconnectIfNeeded().catch(() => {}).then(() => this.syncNow()).catch((e) => console.error('Online sync failed', e));
     });
 
     onAppVisible(() => {

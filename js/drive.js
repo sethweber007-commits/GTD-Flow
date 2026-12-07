@@ -24,7 +24,11 @@ const statusListeners = new Set();
 let status = { state: 'signed-out', message: 'Not connected', lastBackupAt: null };
 
 function setStatus(patch) {
-  status = { ...status, ...patch };
+  // needsReconnect marks "was connected before, but a silent token renewal
+  // failed" — the UI uses it to show a one-tap Reconnect button. It clears
+  // itself as soon as anything else moves the state on.
+  status = { needsReconnect: false, ...status, ...patch };
+  if (patch.state && patch.needsReconnect === undefined) status.needsReconnect = false;
   for (const fn of statusListeners) fn(status);
 }
 
@@ -67,10 +71,12 @@ export const Drive = {
       tokenExpiresAt = cached.expiresAt;
       setStatus({ state: 'signed-in', message: 'Connected to Google Drive' });
       this._scheduleProactiveRefresh();
-      this._wireVisibilityCheck();
     } else {
       setStatus({ state: 'signed-out', message: 'Not connected' });
     }
+    // Wired regardless of token state, so returning to the app can retry a
+    // reconnect that failed (or never ran) at startup.
+    this._wireVisibilityCheck();
 
     // Constructing the token client is local/offline — it never contacts
     // Google or shows anything to the user — so it's safe to do on every
@@ -79,6 +85,12 @@ export const Drive = {
     // happens in reconnectIfNeeded() / signIn(), never from here.
     await waitForGis();
     tokenClient = initTokenClient(CONFIG.GOOGLE_DRIVE_SCOPE);
+
+    // No valid cached token but the user had connected before: try a silent
+    // reconnect right away rather than waiting for them to open Settings.
+    // Failure is non-fatal — it flags needsReconnect, which surfaces a
+    // Reconnect button in the top bar.
+    if (!cached) this.reconnectIfNeeded().catch((e) => console.warn('Drive reconnect:', e.message || e));
   },
 
   // Attempts a silent (no-popup) reconnect for a user who previously
@@ -90,20 +102,39 @@ export const Drive = {
   // without an explicit Connect click (a silent FedCM reconnect, which can
   // still flash a native browser account UI) only ever happens there, never
   // just from opening the app to Inbox/Clarify/etc.
+  // Called at startup (end of init()), whenever the app returns to the
+  // foreground, when connectivity returns, and from Settings. Concurrent
+  // calls share one attempt. Retries once after a short pause because the
+  // first silent request often fails just because Google's script or the
+  // network wasn't quite ready.
   async reconnectIfNeeded() {
-    if (!this.isConfigured() || status.state === 'signed-in') return;
+    if (!this.isConfigured() || status.state === 'signed-in' || status.state === 'connecting') return;
+    if (this._reconnecting) return this._reconnecting;
+    this._reconnecting = this._reconnect().finally(() => { this._reconnecting = null; });
+    return this._reconnecting;
+  },
+
+  async _reconnect() {
     const previouslySignedIn = await DB.getMeta('driveSignedIn');
     if (!previouslySignedIn) return;
-    await waitForGis();
-    if (!tokenClient) tokenClient = initTokenClient(CONFIG.GOOGLE_DRIVE_SCOPE);
     try {
-      await this._requestToken({ prompt: '' });
-      setStatus({ state: 'signed-in', message: 'Connected to Google Drive' });
-      this._scheduleProactiveRefresh();
-      this._wireVisibilityCheck();
+      await waitForGis();
     } catch (e) {
-      setStatus({ state: 'signed-out', message: 'Sign in to resume Drive backup' });
+      return; // script didn't load (offline) — not a sign-in problem; try again later
     }
+    if (!tokenClient) tokenClient = initTokenClient(CONFIG.GOOGLE_DRIVE_SCOPE);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await this._requestToken({ prompt: '' });
+        setStatus({ state: 'signed-in', message: 'Connected to Google Drive' });
+        this._scheduleProactiveRefresh();
+        return;
+      } catch (e) {
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+    if (navigator.onLine === false) return; // offline isn't a sign-in failure
+    setStatus({ state: 'signed-out', message: 'Sign in to resume Drive backup', needsReconnect: true });
   },
 
   _wireVisibilityCheck() {
@@ -112,30 +143,24 @@ export const Drive = {
     onAppVisible(() => this._checkOnVisible());
   },
 
-  // Runs whenever the app/tab comes back to the foreground (see
-  // onAppVisible above) — catches a token that quietly expired while
-  // backgrounded, and also gives a cold-start silent-reconnect that failed
-  // (e.g. Google's identity script hadn't finished loading yet, or the
-  // network hiccuped) another chance without requiring a full reload.
+  // Runs whenever the app/tab comes back to the foreground — catches a
+  // token that quietly expired while backgrounded, and gives a failed or
+  // not-yet-attempted reconnect another chance without a full reload.
   async _checkOnVisible() {
     if (!this.isConfigured() || !tokenClient) return;
-    if (status.state === 'signed-in' && Date.now() < tokenExpiresAt) return; // still good
-    const previouslySignedIn = await DB.getMeta('driveSignedIn');
-    if (!previouslySignedIn) return;
-    try {
-      await this._requestToken({ prompt: '' });
-      if (status.state !== 'signed-in') {
-        setStatus({ state: 'signed-in', message: 'Connected to Google Drive' });
+    if (status.state === 'signed-in') {
+      if (Date.now() < tokenExpiresAt) return; // still good
+      try {
+        await this._requestToken({ prompt: '' });
+        this._scheduleProactiveRefresh();
+      } catch (e) {
+        // Had a token, couldn't silently renew it — drop to signed-out
+        // rather than leave a stale "Connected" that fails the next call.
+        setStatus({ state: 'signed-out', message: 'Sign in to resume Drive backup', needsReconnect: true });
       }
-      this._scheduleProactiveRefresh();
-    } catch (e) {
-      if (status.state === 'signed-in') {
-        // Had a token, couldn't silently renew it — only now actually
-        // drop to signed-out (rather than leaving a stale "Connected"
-        // status that would fail the next real Drive call).
-        setStatus({ state: 'signed-out', message: 'Sign in to resume Drive backup' });
-      }
+      return;
     }
+    await this.reconnectIfNeeded();
   },
 
   async signIn() {
@@ -151,15 +176,22 @@ export const Drive = {
     // not the case (first-ever connect, revoked access, or no session).
     // This is what makes tapping "Connect" after the cached token has
     // simply expired feel instant rather than like signing in from scratch.
+    const wasNeedingReconnect = status.needsReconnect;
     const previouslySignedIn = await DB.getMeta('driveSignedIn');
-    if (previouslySignedIn) {
-      try {
-        await this._requestToken({ prompt: '' });
-      } catch (e) {
+    try {
+      if (previouslySignedIn) {
+        try {
+          await this._requestToken({ prompt: '' });
+        } catch (e) {
+          await this._requestToken({ prompt: 'consent' });
+        }
+      } else {
         await this._requestToken({ prompt: 'consent' });
       }
-    } else {
-      await this._requestToken({ prompt: 'consent' });
+    } catch (e) {
+      // Popup closed/blocked: don't leave the status stuck on "connecting".
+      setStatus({ state: 'signed-out', message: 'Not connected', needsReconnect: wasNeedingReconnect });
+      throw e;
     }
     await DB.setMeta('driveSignedIn', true);
     setStatus({ state: 'signed-in', message: 'Connected to Google Drive' });
@@ -193,7 +225,14 @@ export const Drive = {
 
   async _ensureToken() {
     if (accessToken && Date.now() < tokenExpiresAt) return accessToken;
-    await this._requestToken({ prompt: '' });
+    try {
+      await this._requestToken({ prompt: '' });
+    } catch (e) {
+      if (navigator.onLine !== false) {
+        setStatus({ state: 'signed-out', message: 'Sign in to resume Drive backup', needsReconnect: true });
+      }
+      throw e;
+    }
     return accessToken;
   },
 
@@ -210,6 +249,9 @@ export const Drive = {
         await this._requestToken({ prompt: '' });
       } catch (e) {
         console.warn('Drive background token refresh failed:', e.message || e);
+        // Don't loop on a token that can't be renewed; the visibility /
+        // reconnect paths take over from here.
+        if (Date.now() >= tokenExpiresAt) return;
       }
       this._scheduleProactiveRefresh();
     }, delay);
