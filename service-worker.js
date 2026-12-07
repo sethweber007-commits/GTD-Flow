@@ -1,6 +1,6 @@
 // Service worker for offline support. Bump CACHE_VERSION whenever any
 // precached file changes so clients pick up the update.
-const CACHE_VERSION = 'gtd-flow-v58';
+const CACHE_VERSION = 'gtd-flow-v59';
 const PRECACHE = [
   './',
   './index.html',
@@ -17,6 +17,7 @@ const PRECACHE = [
   './js/utils.js',
   './js/icons.js',
   './js/views/workflow.js',
+  './js/views/calendar.js',
   './js/views/horizons.js',
   './js/views/goals.js',
   './js/views/settings.js',

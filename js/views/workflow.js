@@ -5,6 +5,7 @@ import { navigate } from '../router.js';
 import { Drive } from '../drive.js';
 import { Sync } from '../sync.js';
 import { iconSvg } from '../icons.js';
+import { renderCalendar, eventsForToday, setOccurrenceDone, openEventForm, timeLabel, EVENT_COLORS } from './calendar.js';
 
 function root() {
   return document.getElementById('view-root');
@@ -132,7 +133,16 @@ async function todaySummary() {
 
   const card = el('div', { class: 'goal-summary today-card' });
   card.appendChild(el('div', { class: 'goal-summary-head' }, [el('span', { html: iconSvg('flag', 15) }), ' Today']));
-  if (!items.length) card.appendChild(el('div', { class: 'goal-summary-empty' }, 'Nothing on your list for today yet'));
+  const evs = await eventsForToday();
+  const todayStr = localDay();
+  evs.forEach(({ ev, date, done }) => {
+    const from = date < todayStr ? new Date(date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : '';
+    card.appendChild(el('div', { class: 'today-row today-event' + (done ? ' done' : ''), style: `--ev:${ev.color || EVENT_COLORS[0][0]}` }, [
+      el('input', { type: 'checkbox', checked: done, onchange: async (e) => { await setOccurrenceDone(ev, date, e.target.checked); refresh(renderInbox); } }),
+      el('span', { class: 'today-text' }, [el('span', { class: 'cal-dot' }), timeLabel(ev) ? timeLabel(ev) + ' ' : '', ev.title, from ? el('span', { class: 'today-from' }, ' · from ' + from) : null].filter(Boolean)),
+    ]));
+  });
+  if (!items.length && !evs.length) card.appendChild(el('div', { class: 'goal-summary-empty' }, 'Nothing on your list for today yet'));
   items.forEach((it) => {
     card.appendChild(el('div', { class: 'today-row' + (it.checked ? ' done' : '') }, [
       el('input', {
@@ -371,7 +381,7 @@ export async function renderClarify() {
           [['folder', 'Add to project'], () => { state.step = projects.length ? 'project-menu' : 'no-projects'; renderStep(); }, 'a'],
           [['book', 'Reference'], () => finish(async () => { await DB.put('items', { ...current, type: 'reference' }); }, true, true), 'r'],
           [['moon', 'Someday/Maybe'], () => finish(async () => { await DB.put('items', { ...current, type: 'someday' }); }, true, true), 's'],
-          [['calendar', 'Calendar'], () => finish(async () => { await DB.put('items', { ...current, type: 'calendar' }); }, true), 'c'],
+          [['calendar', 'Calendar'], () => openEventForm({ title: current.title, onSaved: async () => { await DB.remove('items', current.id); toast('Processed'); refresh(renderClarify); } }), 'c'],
         ]),
         recentCategories.length ? recentReferencePanel() : null,
       ].filter(Boolean)));
@@ -1226,57 +1236,14 @@ function ticklerReviewPanel(somedayTickled) {
 }
 
 export async function renderSchedule() {
-  const allItems = await DB.getAll('items');
-  const projects = await DB.getAll('projects');
-
-  // Only standalone type:'calendar' items live on this checklist — Next
-  // Actions no longer show up here automatically (see the CALENDAR comment
-  // above).
-  const items = allItems.filter((i) => i.type === 'calendar');
-  const pending = items.filter((i) => !i.scheduled).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-  const scheduled = items
-    .filter((i) => i.scheduled)
-    .sort((a, b) => new Date(b.scheduledAt || b.createdAt) - new Date(a.scheduledAt || a.createdAt));
-  const somedayTickled = allItems.filter((i) => i.tickleDate && !i.completed);
-
-  const r = root();
-  r.innerHTML = '';
-
-  r.appendChild(
-    pageHeader('Calendar', "Things to add to your Google Calendar — check them off once you've scheduled them there.", [
-      el('button', { class: 'btn btn-ghost', onclick: () => downloadTextFile('gtd-calendar.md', scheduleToMarkdown(items, somedayTickled)) }, iconLabel('download', 'Export .md')),
-      el('button', { class: 'btn btn-primary', onclick: () => openItemForm({ type: 'calendar', onSaved: () => refresh(renderSchedule) }) }, iconLabel('plus', 'Add')),
-    ])
-  );
-
-  if (!pending.length && !scheduled.length) {
-    r.appendChild(emptyState('Nothing to schedule yet. Add something above.'));
-  } else {
-    const list = el('div', { class: 'list' });
-    if (!pending.length) list.appendChild(emptyState('Nothing left to schedule — nice work.'));
-    pending.forEach((item) => list.appendChild(scheduleRow(item, projects)));
-    r.appendChild(list);
-
-    if (scheduled.length) {
-      const doneList = el('div', { class: 'list collapsed' });
-      scheduled.forEach((item) => doneList.appendChild(scheduleRow(item, projects)));
-      r.appendChild(
-        el('h3', {
-          class: 'group-heading group-heading-collapsible collapsed',
-          onclick: (e) => {
-            e.currentTarget.classList.toggle('collapsed');
-            doneList.classList.toggle('collapsed');
-          },
-        }, [
-          el('span', { class: 'group-heading-chevron', html: iconSvg('chevronDown', 16) }),
-          el('span', {}, `Scheduled (${scheduled.length})`),
-        ])
-      );
-      r.appendChild(doneList);
-    }
-  }
-
-  r.appendChild(ticklerReviewPanel(somedayTickled));
+  // The old to-schedule checklist was replaced by the real calendar
+  // (js/views/calendar.js). The Someday/Maybe tickler panel stays below it.
+  return renderCalendar({
+    footer: async () => {
+      const tickled = (await DB.getAll('items')).filter((i) => i.tickleDate && !i.completed);
+      return ticklerReviewPanel(tickled);
+    },
+  });
 }
 
 // ------------------------------------------------------------- REFERENCE --

@@ -3,7 +3,7 @@
 // (like the Google Drive backup module) react whenever data changes.
 
 const DB_NAME = 'gtd-pwa-db';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 const STORES = {
   items: { keyPath: 'id', indexes: ['type', 'context', 'projectId', 'tickleDate', 'calendarDate', 'completed', 'category', 'sectionId'] },
@@ -17,6 +17,8 @@ const STORES = {
   purpose: { keyPath: 'id', indexes: [] },
   reviews: { keyPath: 'id', indexes: [] },
   // Flywheel checklists (js/views/workflow.js): one record per checklist line.
+  // Calendar events (js/views/calendar.js), incl. recurrence + per-day completions.
+  events: { keyPath: 'id', indexes: ['date'] },
   flywheel: { keyPath: 'id', indexes: [] },
   meta: { keyPath: 'key', indexes: [] },
   // Delete records, kept separately from their original store so a

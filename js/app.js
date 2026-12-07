@@ -17,6 +17,7 @@ import {
   renderReference,
   renderFlywheel,
 } from './views/workflow.js';
+import { eventsForToday } from './views/calendar.js';
 import { renderGoals } from './views/goals.js';
 import { renderHorizons } from './views/horizons.js';
 import { renderSettings } from './views/settings.js';
@@ -126,7 +127,7 @@ async function updateNavBadges() {
     DB.getByIndex('items', 'type', 'next-action'),
     DB.getByIndex('items', 'type', 'waiting-for'),
     DB.getAll('projects'),
-    DB.getByIndex('items', 'type', 'calendar'),
+    eventsForToday(),
   ]);
   paintBadge('inbox-badge', inboxItems.length);
   paintBadge('next-actions-badge', allActions.filter((i) => !i.completed).length);
@@ -134,7 +135,7 @@ async function updateNavBadges() {
   const openProjectItems = [...allActions, ...waitingItems].filter((i) => !i.completed);
   const stalledProjects = projects.filter((p) => p.status === 'active' && !openProjectItems.some((i) => i.projectId === p.id));
   paintBadge('projects-badge', stalledProjects.length);
-  paintBadge('calendar-badge', calendarItems.filter((i) => !i.scheduled).length);
+  paintBadge('calendar-badge', calendarItems.filter((o) => !o.done).length);
 }
 
 let deferredInstallPrompt = null;
