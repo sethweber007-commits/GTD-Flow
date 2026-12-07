@@ -201,10 +201,23 @@ export async function renderInbox() {
   const actionRow = el('div', { class: 'inbox-actions' });
   if (items.length) actionRow.appendChild(el('button', { class: 'btn btn-primary clarify-btn', onclick: () => navigate('/clarify') }, iconLabel('compass', `Clarify (${items.length})`)));
   const syncBtn = el('button', { class: 'btn clarify-btn', onclick: async () => {
-    if (Drive.getStatus().state !== 'signed-in') { toast('Connect Google Drive in Settings to sync'); return; }
     syncBtn.disabled = true;
-    try { await Sync.syncNow(); toast('Synced'); refresh(renderInbox); }
-    catch { toast('Sync failed', 'error'); syncBtn.disabled = false; }
+    try {
+      // Not connected (first time, or a silent reconnect failed): this tap is
+      // a user gesture, so connect right here instead of sending the user to
+      // Settings. Sync.syncNow() below shares the in-flight sync that the
+      // signed-in transition kicks off, so nothing runs twice.
+      if (Drive.getStatus().state !== 'signed-in') {
+        await Drive.signIn();
+        toast('Connected to Google Drive');
+      }
+      await Sync.syncNow();
+      toast('Synced');
+      refresh(renderInbox);
+    } catch (e) {
+      toast(Drive.getStatus().state !== 'signed-in' ? (e?.message || 'Could not connect to Google Drive') : 'Sync failed', 'error');
+      syncBtn.disabled = false;
+    }
   } }, iconLabel('refresh', 'Sync'));
   actionRow.appendChild(syncBtn);
   r.appendChild(actionRow);
