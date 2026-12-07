@@ -11,9 +11,17 @@ import { openModal, closeModal, confirmModal } from '../modal.js';
 import { iconSvg } from '../icons.js';
 
 export const EVENT_COLORS = [
-  ['#1b6f6f', 'Teal'], ['#3b6fd4', 'Blue'], ['#7c4dbd', 'Purple'], ['#c2417a', 'Pink'],
-  ['#c94a4a', 'Red'], ['#d9772b', 'Orange'], ['#b8860b', 'Gold'], ['#4c8c3a', 'Green'], ['#6b7770', 'Gray'],
+  ['#1b6f6f', 'Teal'], ['#3b6fd4', 'Blue'], ['#1f3a7a', 'Navy'], ['#2a9bc4', 'Sky'],
+  ['#7c4dbd', 'Purple'], ['#b58ad6', 'Lavender'], ['#c2417a', 'Pink'], ['#c94a4a', 'Red'],
+  ['#d9772b', 'Orange'], ['#f2c200', 'Yellow'], ['#b8860b', 'Gold'], ['#8a5a2b', 'Brown'],
+  ['#4c8c3a', 'Green'], ['#9acd32', 'Lime'], ['#6b7770', 'Gray'], ['#1a1a1a', 'Black'],
 ];
+// Dark text on light event colors (yellow, lime, lavender) so chips stay readable.
+function inkFor(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const lum = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return lum > 150 ? '#1f2723' : '#fff';
+}
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 // Recurring events that were missed roll into the Inbox only this far back,
 // so a daily event ignored for months can't bury the Today card.
@@ -184,7 +192,7 @@ function chip(ev, day, rerender) {
   const done = !!ev.completions?.[day];
   const t = timeLabel(ev);
   return el('button', {
-    type: 'button', class: 'cal-chip' + (done ? ' done' : ''), style: `--ev:${ev.color || EVENT_COLORS[0][0]}`,
+    type: 'button', class: 'cal-chip' + (done ? ' done' : ''), style: `--ev:${ev.color || EVENT_COLORS[0][0]};--ev-ink:${inkFor(ev.color || EVENT_COLORS[0][0])}`,
     title: ev.title, onclick: (e) => { e.stopPropagation(); openEventForm({ event: ev, onSaved: rerender }); },
   }, [t ? el('span', { class: 'cal-chip-time' }, t + ' ') : null, ev.title].filter(Boolean));
 }
