@@ -3,6 +3,7 @@ import { el, toast, formatDate, isPast, isToday, downloadTextFile, mdEscape, pro
 import { openItemForm, openProjectForm, openSectionForm, confirmModal, pickSomedaySection, openModal, closeModal } from '../modal.js';
 import { navigate } from '../router.js';
 import { Drive } from '../drive.js';
+import { Sync } from '../sync.js';
 import { iconSvg } from '../icons.js';
 
 function root() {
@@ -189,7 +190,16 @@ export async function renderInbox() {
   r.appendChild(
     pageHeader('Inbox', 'Capture first, decide later. Nothing here is organized yet.')
   );
-  if (items.length) r.appendChild(el('button', { class: 'btn btn-primary clarify-btn', onclick: () => navigate('/clarify') }, iconLabel('compass', `Clarify (${items.length})`)));
+  const actionRow = el('div', { class: 'inbox-actions' });
+  if (items.length) actionRow.appendChild(el('button', { class: 'btn btn-primary clarify-btn', onclick: () => navigate('/clarify') }, iconLabel('compass', `Clarify (${items.length})`)));
+  const syncBtn = el('button', { class: 'btn clarify-btn', onclick: async () => {
+    if (Drive.getStatus().state !== 'signed-in') { toast('Connect Google Drive in Settings to sync'); return; }
+    syncBtn.disabled = true;
+    try { await Sync.syncNow(); toast('Synced'); refresh(renderInbox); }
+    catch { toast('Sync failed', 'error'); syncBtn.disabled = false; }
+  } }, iconLabel('refresh', 'Sync'));
+  actionRow.appendChild(syncBtn);
+  r.appendChild(actionRow);
   r.appendChild(quickForm);
   r.appendChild(await prioritiesSummary());
   r.appendChild(await todaySummary());
