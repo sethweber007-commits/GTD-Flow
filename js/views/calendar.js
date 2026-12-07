@@ -73,11 +73,29 @@ export function occursOn(ev, day) {
   }
 }
 
+// Length of an event in days beyond its first (0 = single-day). Every repeat
+// keeps the same length.
+export function spanDays(ev) { return ev.endDate && ev.endDate > ev.date ? daysBetween(ev.date, ev.endDate) : 0; }
+
+// Occurrences (identified by their start day `s`) that cover each day in
+// [from, to]. Completion is keyed by `s`.
+export function occurrencesBetween(events, from, to) {
+  const out = [];
+  for (const ev of events) {
+    const L = spanDays(ev);
+    for (let d = addDays(parseDay(from), -L); dayStr(d) <= to; d = addDays(d, 1)) {
+      const st = dayStr(d);
+      if (occursOn(ev, st)) out.push({ ev, s: st, e: dayStr(addDays(d, L)) });
+    }
+  }
+  return out;
+}
+
 function byTime(a, b) {
   const ka = a.allDay || !a.startTime ? '' : a.startTime, kb = b.allDay || !b.startTime ? '' : b.startTime;
   return ka.localeCompare(kb) || (a.title || '').localeCompare(b.title || '');
 }
-function eventsOn(events, day) { return events.filter((e) => occursOn(e, day)).sort(byTime); }
+function occurrencesOn(events, day) { return occurrencesBetween(events, day, day).sort((a, b) => byTime(a.ev, b.ev)); }
 
 async function toggleComplete(ev, day, done) {
   const completions = { ...(ev.completions || {}) };
@@ -92,15 +110,19 @@ async function toggleComplete(ev, day, done) {
 export async function eventsForToday() {
   const events = await DB.getAll('events');
   const today = dayStr(new Date());
+  const floor = dayStr(addDays(new Date(), -RECURRING_ROLLOVER_DAYS));
+  const short = (ds) => parseDay(ds).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const out = [];
   for (const ev of events) {
-    const from = ev.recur ? (ev.date > dayStr(addDays(new Date(), -RECURRING_ROLLOVER_DAYS)) ? ev.date : dayStr(addDays(new Date(), -RECURRING_ROLLOVER_DAYS))) : ev.date;
-    for (let d = parseDay(from); dayStr(d) <= today; d = addDays(d, 1)) {
-      const ds = dayStr(d);
-      if (!occursOn(ev, ds)) continue;
-      const done = !!ev.completions?.[ds];
-      if (done && ds !== today) continue;
-      out.push({ ev, date: ds, done });
+    const from = ev.recur && ev.date < floor ? floor : ev.date;
+    for (const o of occurrencesBetween([ev], from, today)) {
+      if (o.s > today) continue;
+      const done = !!ev.completions?.[o.s];
+      // A finished occurrence only stays (struck through, so it can be
+      // unchecked) while today is still inside its span.
+      if (done && o.e < today) continue;
+      const label = o.e > o.s ? `${short(o.s)} – ${short(o.e)}` : o.s < today ? `from ${short(o.s)}` : '';
+      out.push({ ev, date: o.s, done, label });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || byTime(a.ev, b.ev));
@@ -114,6 +136,10 @@ export function openEventForm({ event = null, date, title = '', onSaved }) {
   const r = data.recur || { freq: 'weekly', interval: 1, days: [], until: '' };
   const field = (label, ...kids) => el('label', { class: 'field' }, [el('span', {}, label), ...kids]);
 
+  const dateIn = el('input', { type: 'date', name: 'date', required: true, value: data.date });
+  const endIn = el('input', { type: 'date', name: 'endDate', required: true, value: data.endDate || data.date });
+  dateIn.addEventListener('change', () => { if (endIn.value < dateIn.value) endIn.value = dateIn.value; });
+  endIn.addEventListener('change', () => { if (endIn.value < dateIn.value) dateIn.value = endIn.value; });
   const allDay = el('input', { type: 'checkbox', name: 'allDay', checked: !!data.allDay });
   const start = el('input', { type: 'time', name: 'startTime', value: data.startTime || '09:00' });
   const end = el('input', { type: 'time', name: 'endTime', value: data.endTime || '' });
@@ -146,7 +172,7 @@ export function openEventForm({ event = null, date, title = '', onSaved }) {
   const form = el('form', { class: 'form' }, [
     el('h3', {}, isEdit ? 'Edit event' : 'New event'),
     field('Title', el('input', { type: 'text', name: 'title', required: true, value: data.title || '', placeholder: 'Event title' })),
-    field('Date', el('input', { type: 'date', name: 'date', required: true, value: data.date })),
+    el('div', { class: 'cal-form-row' }, [field('Start date', dateIn), field('End date', endIn)]),
     el('label', { class: 'cal-check' }, [allDay, ' All day']),
     timeRow,
     field('Repeat', freq),
@@ -171,7 +197,7 @@ export function openEventForm({ event = null, date, title = '', onSaved }) {
     if (!t) return;
     const f = fd.get('freq');
     const rec = {
-      ...data, title: t, date: fd.get('date'), allDay: allDay.checked,
+      ...data, title: t, date: fd.get('date'), endDate: fd.get('endDate') >= fd.get('date') ? fd.get('endDate') : fd.get('date'), allDay: allDay.checked,
       startTime: allDay.checked ? '' : fd.get('startTime') || '', endTime: allDay.checked ? '' : fd.get('endTime') || '',
       color: fd.get('color') || EVENT_COLORS[0][0], notes: fd.get('notes')?.toString().trim() || '',
       recur: f ? { freq: f, interval: Math.max(1, parseInt(fd.get('interval'), 10) || 1), days: f === 'weekly' ? fd.getAll('dow').map(Number) : [], until: fd.get('until') || '' } : null,
@@ -188,15 +214,6 @@ export function openEventForm({ event = null, date, title = '', onSaved }) {
 // ---- page ----
 const state = { view: 'month', cursor: new Date() };
 
-function chip(ev, day, rerender) {
-  const done = !!ev.completions?.[day];
-  const t = timeLabel(ev);
-  return el('button', {
-    type: 'button', class: 'cal-chip' + (done ? ' done' : ''), style: `--ev:${ev.color || EVENT_COLORS[0][0]};--ev-ink:${inkFor(ev.color || EVENT_COLORS[0][0])}`,
-    title: ev.title, onclick: (e) => { e.stopPropagation(); openEventForm({ event: ev, onSaved: rerender }); },
-  }, [t ? el('span', { class: 'cal-chip-time' }, t + ' ') : null, ev.title].filter(Boolean));
-}
-
 function title(view, c) {
   if (view === 'month') return c.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   if (view === 'week') {
@@ -204,6 +221,48 @@ function title(view, c) {
     return `${s.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${e.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
   }
   return c.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+// One 7-day row: day cells as backgrounds, events as continuous bars that
+// span their days (clipped at the row's edges), packed into lanes.
+function weekRow(events, weekStart, { month = null, today, maxLanes, header = false, rerender, goDay }) {
+  const ws = dayStr(weekStart), we = dayStr(addDays(weekStart, 6));
+  const occ = occurrencesBetween(events, ws, we).map((o) => ({
+    ...o, a: Math.max(0, daysBetween(ws, o.s)), b: Math.min(6, daysBetween(ws, o.e)),
+  }));
+  occ.sort((x, y) => x.a - y.a || (y.b - y.a) - (x.b - x.a) || byTime(x.ev, y.ev));
+  const laneEnds = [];
+  occ.forEach((o) => {
+    let l = laneEnds.findIndex((end) => end < o.a);
+    if (l < 0) l = laneEnds.push(-1) - 1;
+    laneEnds[l] = o.b; o.lane = l;
+  });
+  const shownLanes = Math.min(laneEnds.length, maxLanes);
+  const hidden = Array(7).fill(0);
+  occ.forEach((o) => { if (o.lane >= maxLanes) for (let i = o.a; i <= o.b; i++) hidden[i]++; });
+  const moreRow = hidden.some(Boolean);
+  const rows = 1 + shownLanes + (moreRow ? 1 : 0);
+  const row = el('div', { class: 'cal-weekrow' + (header ? ' cal-weekrow-tall' : ''), style: `grid-template-rows: ${header ? '44px' : '26px'} repeat(${rows - 1}, auto)` });
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(weekStart, i), ds = dayStr(d);
+    row.appendChild(el('div', {
+      class: 'cal-cell' + (month != null && d.getMonth() !== month ? ' other' : '') + (ds === today ? ' today' : ''),
+      style: `grid-column:${i + 1};grid-row:1 / span ${rows}`, onclick: () => goDay(d),
+    }, header
+      ? [el('div', { class: 'cal-whead' }, [el('span', {}, DAY_NAMES[i]), el('strong', {}, String(d.getDate()))])]
+      : [el('div', { class: 'cal-daynum' }, String(d.getDate()))]));
+  }
+  occ.filter((o) => o.lane < maxLanes).forEach((o) => {
+    const ev = o.ev, color = ev.color || EVENT_COLORS[0][0], t = timeLabel(ev);
+    row.appendChild(el('button', {
+      type: 'button',
+      class: 'cal-bar' + (ev.completions?.[o.s] ? ' done' : '') + (o.s < ws ? ' cont-l' : '') + (o.e > we ? ' cont-r' : ''),
+      style: `--ev:${color};--ev-ink:${inkFor(color)};grid-column:${o.a + 1} / ${o.b + 2};grid-row:${o.lane + 2}`,
+      title: ev.title, onclick: (e) => { e.stopPropagation(); openEventForm({ event: ev, onSaved: rerender }); },
+    }, [t && o.s >= ws ? el('span', { class: 'cal-chip-time' }, t + ' ') : null, ev.title].filter(Boolean)));
+  });
+  if (moreRow) hidden.forEach((n, i) => { if (n) row.appendChild(el('div', { class: 'cal-more', style: `grid-column:${i + 1};grid-row:${rows}` }, `+${n} more`)); });
+  return row;
 }
 
 export async function renderCalendar({ footer } = {}) {
@@ -237,49 +296,33 @@ export async function renderCalendar({ footer } = {}) {
     }, v[0].toUpperCase() + v.slice(1)))),
   ]));
 
+  const goDay = (d) => { state.cursor = d; state.view = 'day'; rerender(); };
   if (state.view === 'month') {
     const first = new Date(c.getFullYear(), c.getMonth(), 1, 12);
     const gridStart = addDays(first, -first.getDay());
-    const grid = el('div', { class: 'cal-month' }, DAY_NAMES.map((n) => el('div', { class: 'cal-dow' }, n)));
-    for (let i = 0; i < 42; i++) {
-      const d = addDays(gridStart, i), ds = dayStr(d);
-      const list = eventsOn(events, ds);
-      const shown = list.slice(0, 3);
-      grid.appendChild(el('div', {
-        class: 'cal-cell' + (d.getMonth() !== c.getMonth() ? ' other' : '') + (ds === today ? ' today' : ''),
-        onclick: () => { state.cursor = d; state.view = 'day'; rerender(); },
-      }, [
-        el('div', { class: 'cal-daynum' }, String(d.getDate())),
-        ...shown.map((ev) => chip(ev, ds, rerender)),
-        list.length > shown.length ? el('div', { class: 'cal-more' }, `+${list.length - shown.length} more`) : null,
-      ].filter(Boolean)));
-    }
-    r.appendChild(grid);
+    const box = el('div', { class: 'cal-month' }, DAY_NAMES.map((n) => el('div', { class: 'cal-dow' }, n)));
+    for (let w = 0; w < 6; w++) box.appendChild(weekRow(events, addDays(gridStart, w * 7), { month: c.getMonth(), today, maxLanes: 3, rerender, goDay }));
+    r.appendChild(box);
   } else if (state.view === 'week') {
-    const s = addDays(c, -c.getDay());
-    const grid = el('div', { class: 'cal-week' });
-    for (let i = 0; i < 7; i++) {
-      const d = addDays(s, i), ds = dayStr(d);
-      grid.appendChild(el('div', { class: 'cal-wcol' + (ds === today ? ' today' : '') }, [
-        el('div', { class: 'cal-whead', onclick: () => { state.cursor = d; state.view = 'day'; rerender(); } }, [el('span', {}, DAY_NAMES[i]), el('strong', {}, String(d.getDate()))]),
-        ...eventsOn(events, ds).map((ev) => chip(ev, ds, rerender)),
-      ]));
-    }
-    r.appendChild(grid);
+    r.appendChild(weekRow(events, addDays(c, -c.getDay()), { today, maxLanes: 99, header: true, rerender, goDay }));
   } else {
     const ds = dayStr(c);
-    const list = eventsOn(events, ds);
+    const list = occurrencesOn(events, ds);
     const box = el('div', { class: 'list' });
     if (!list.length) box.appendChild(el('div', { class: 'empty-state' }, 'No events this day.'));
-    list.forEach((ev) => box.appendChild(el('div', { class: 'item-row cal-day-row', style: `--ev:${ev.color || EVENT_COLORS[0][0]}` }, [
-      el('input', { type: 'checkbox', checked: !!ev.completions?.[ds], onchange: async (e) => { await toggleComplete(ev, ds, e.target.checked); rerender(); } }),
-      el('div', { class: 'item-main' }, [
-        el('div', { class: 'item-title' + (ev.completions?.[ds] ? ' cal-struck' : '') }, ev.title),
-        el('div', { class: 'item-meta' }, [timeLabel(ev) || 'All day', ev.recur ? ' · repeats ' + ev.recur.freq : ''].join('')),
-        ev.notes ? el('div', { class: 'item-notes' }, ev.notes) : null,
-      ].filter(Boolean)),
-      el('div', { class: 'item-actions' }, [el('button', { class: 'icon-btn', title: 'Edit', html: iconSvg('edit', 16), onclick: () => openEventForm({ event: ev, onSaved: rerender }) })]),
-    ])));
+    const fmt = (x) => parseDay(x).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    list.forEach(({ ev, s: st, e }) => {
+      const done = !!ev.completions?.[st];
+      box.appendChild(el('div', { class: 'item-row cal-day-row', style: `--ev:${ev.color || EVENT_COLORS[0][0]}` }, [
+        el('input', { type: 'checkbox', checked: done, onchange: async (x) => { await toggleComplete(ev, st, x.target.checked); rerender(); } }),
+        el('div', { class: 'item-main' }, [
+          el('div', { class: 'item-title' + (done ? ' cal-struck' : '') }, ev.title),
+          el('div', { class: 'item-meta' }, [e > st ? `${fmt(st)} – ${fmt(e)}` + (timeLabel(ev) ? ' · ' + timeLabel(ev) : '') : timeLabel(ev) || 'All day', ev.recur ? ' · repeats ' + ev.recur.freq : ''].join('')),
+          ev.notes ? el('div', { class: 'item-notes' }, ev.notes) : null,
+        ].filter(Boolean)),
+        el('div', { class: 'item-actions' }, [el('button', { class: 'icon-btn', title: 'Edit', html: iconSvg('edit', 16), onclick: () => openEventForm({ event: ev, onSaved: rerender }) })]),
+      ]));
+    });
     r.appendChild(box);
   }
   if (footer) { const f = await footer(); if (f) r.appendChild(f); }

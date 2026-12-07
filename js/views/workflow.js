@@ -134,12 +134,10 @@ async function todaySummary() {
   const card = el('div', { class: 'goal-summary today-card' });
   card.appendChild(el('div', { class: 'goal-summary-head' }, [el('span', { html: iconSvg('flag', 15) }), ' Today']));
   const evs = await eventsForToday();
-  const todayStr = localDay();
-  evs.forEach(({ ev, date, done }) => {
-    const from = date < todayStr ? new Date(date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : '';
+  evs.forEach(({ ev, date, done, label }) => {
     card.appendChild(el('div', { class: 'today-row today-event' + (done ? ' done' : ''), style: `--ev:${ev.color || EVENT_COLORS[0][0]}` }, [
       el('input', { type: 'checkbox', checked: done, onchange: async (e) => { await setOccurrenceDone(ev, date, e.target.checked); refresh(renderInbox); } }),
-      el('span', { class: 'today-text' }, [el('span', { class: 'cal-dot' }), timeLabel(ev) ? timeLabel(ev) + ' ' : '', ev.title, from ? el('span', { class: 'today-from' }, ' · from ' + from) : null].filter(Boolean)),
+      el('span', { class: 'today-text' }, [el('span', { class: 'cal-dot' }), timeLabel(ev) ? timeLabel(ev) + ' ' : '', ev.title, label ? el('span', { class: 'today-from' }, ' · ' + label) : null].filter(Boolean)),
     ]));
   });
   if (!items.length && !evs.length) card.appendChild(el('div', { class: 'goal-summary-empty' }, 'Nothing on your list for today yet'));
