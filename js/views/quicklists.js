@@ -30,6 +30,27 @@ function openListForm({ list = null, onSaved }) {
   requestAnimationFrame(() => title.focus({ preventScroll: true }));
 }
 
+function openItemEdit(text, onSave) {
+  const input = el('input', { type: 'text', name: 'text', value: text, required: true });
+  const form = el('form', { class: 'form' }, [
+    el('h3', {}, 'Edit item'),
+    el('label', { class: 'field' }, [el('span', {}, 'Item'), input]),
+    el('div', { class: 'form-actions' }, [
+      el('button', { type: 'button', class: 'btn btn-ghost', onclick: closeModal }, 'Cancel'),
+      el('button', { type: 'submit', class: 'btn btn-primary' }, 'Save'),
+    ]),
+  ]);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const t = input.value.trim();
+    if (!t) return;
+    closeModal();
+    await onSave(t);
+  });
+  openModal(form);
+  requestAnimationFrame(() => input.focus({ preventScroll: true }));
+}
+
 function listCard(list, rerender) {
   const save = async (items) => { await DB.put('quickLists', { ...list, items }); rerender(); };
   const items = list.items || [];
@@ -47,6 +68,7 @@ function listCard(list, rerender) {
     el('input', { type: 'checkbox', checked: !!it.done, onchange: (e) => save(items.map((x) => (x.id === it.id ? { ...x, done: e.target.checked } : x))) }),
     el('div', { class: 'item-main' }, [el('div', { class: 'item-title' }, it.text)]),
     el('div', { class: 'item-actions' }, [
+      el('button', { class: 'icon-btn', title: 'Edit item', html: iconSvg('edit', 16), onclick: () => openItemEdit(it.text, (t) => save(items.map((x) => (x.id === it.id ? { ...x, text: t } : x)))) }),
       el('button', { class: 'icon-btn', title: 'Remove item', html: iconSvg('trash', 16), onclick: () => save(items.filter((x) => x.id !== it.id)) }),
     ]),
   ]));
