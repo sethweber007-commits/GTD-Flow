@@ -2,7 +2,7 @@ import { DB } from '../db.js';
 import { el, toast, formatDate, isPast, isToday, downloadTextFile, mdEscape, projectPicker } from '../utils.js';
 import { openItemForm, openProjectForm, openSectionForm, confirmModal, pickSomedaySection, openModal, closeModal } from '../modal.js';
 import { navigate } from '../router.js';
-import { Drive } from '../drive.js';
+import { Cloud } from '../cloud.js';
 import { Sync } from '../sync.js';
 import { iconSvg } from '../icons.js';
 import { renderCalendar, eventsForToday, setOccurrenceDone, openEventForm, timeLabel, EVENT_COLORS } from './calendar.js';
@@ -211,19 +211,19 @@ export async function renderInbox() {
   const syncBtn = el('button', { class: 'btn clarify-btn', onclick: async () => {
     syncBtn.disabled = true;
     try {
-      // Not connected (first time, or a silent reconnect failed): this tap is
-      // a user gesture, so connect right here instead of sending the user to
-      // Settings. Sync.syncNow() below shares the in-flight sync that the
-      // signed-in transition kicks off, so nothing runs twice.
-      if (Drive.getStatus().state !== 'signed-in') {
-        await Drive.signIn();
-        toast('Connected to Google Drive');
+      // Not signed in: sign-in needs an email/password form, which lives in
+      // Settings.
+      if (Cloud.getStatus().state !== 'signed-in') {
+        syncBtn.disabled = false;
+        toast('Sign in under Settings to sync', 'error');
+        navigate('/settings');
+        return;
       }
       await Sync.syncNow();
       toast('Synced');
       refresh(renderInbox);
     } catch (e) {
-      toast(Drive.getStatus().state !== 'signed-in' ? (e?.message || 'Could not connect to Google Drive') : 'Sync failed', 'error');
+      toast(e?.message || 'Sync failed', 'error');
       syncBtn.disabled = false;
     }
   } }, iconLabel('refresh', 'Sync'));

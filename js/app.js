@@ -1,6 +1,6 @@
 import { DB } from './db.js';
 import { seedIfEmpty } from './seed.js';
-import { Drive } from './drive.js';
+import { Cloud } from './cloud.js';
 import { Sync } from './sync.js';
 import { Cleanup } from './cleanup.js';
 import { route, notFound, startRouter, navigate } from './router.js';
@@ -58,24 +58,16 @@ async function main() {
   updateNavBadges();
   DB.onChange(() => updateNavBadges());
 
-  // Boot-safe: init() only ever reuses a still-valid token cached in
-  // localStorage from an earlier explicit sign-in — it never requests a
-  // new one from Google, so nothing here can show a sign-in prompt of any
-  // kind. If there's no valid cached token, the actual (silent) reconnect
-  // attempt is deferred to Drive.reconnectIfNeeded(), called only when the
-  // user opens Settings — see views/settings.js. That's what keeps a Google
-  // sign-in prompt from ever appearing just because the app was opened to
-  // some other section. Deliberately NOT awaited here — Google's identity
-  // script can be slow or fail to load entirely (offline, blocked, etc.),
-  // and that must never delay the rest of app startup, especially
-  // registering the service worker that makes the app work offline in the
-  // first place.
+  // Boot-safe: Cloud.init() only reads the stored session from localStorage
+  // — no network — so it can't delay startup or fail offline. Expired
+  // access tokens are renewed lazily on the next sync. Not awaited, so
+  // nothing here can hold up registering the service worker.
   Sync.init();
   wireReconnectButton();
-  Drive.init().catch((e) => console.warn('Drive init:', e.message));
+  Cloud.init().catch((e) => console.warn('Cloud init:', e.message));
   // After Sync.init() so its change listener is already wired — any records
   // this sweep removes/unlinks get picked up by the same debounce that
-  // pushes normal edits to Drive.
+  // pushes normal edits to the cloud.
   Cleanup.init();
 
   if ('serviceWorker' in navigator) {
@@ -83,18 +75,14 @@ async function main() {
   }
 }
 
-// Top-bar "Reconnect Drive" button: shown only when a silent token renewal
-// failed (status.needsReconnect). Tapping it is a user gesture, so Google's
-// full sign-in popup is allowed; Sync's signed-in listener then syncs.
+// Top-bar "Sign in" button: shown only when the saved session expired and
+// couldn't be renewed (status.needsReconnect). It sends you to Settings,
+// where the email/password form lives.
 function wireReconnectButton() {
   const btn = document.getElementById('reconnect-btn');
   if (!btn) return;
-  Drive.onStatus((s) => { btn.hidden = !s.needsReconnect; });
-  btn.addEventListener('click', async () => {
-    btn.disabled = true;
-    try { await Drive.signIn(); } catch (e) { console.warn('Reconnect failed:', e.message || e); }
-    btn.disabled = false;
-  });
+  Cloud.onStatus((s) => { btn.hidden = !s.needsReconnect; });
+  btn.addEventListener('click', () => navigate('/settings'));
 }
 
 // One-time backfill for the old "activated" gate: project actions used to
@@ -192,7 +180,7 @@ main().catch((err) => {
   resetBtn.style.marginLeft = '8px';
   resetBtn.textContent = 'Erase local data & start fresh';
   resetBtn.onclick = () => {
-    if (!confirm('This permanently deletes all local data for this app on this device (any Google Drive backup is untouched). Continue?')) return;
+    if (!confirm('This permanently deletes all local data for this app on this device (your cloud copy is untouched). Continue?')) return;
     indexedDB.deleteDatabase('gtd-pwa-db');
     location.reload();
   };

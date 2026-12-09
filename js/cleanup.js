@@ -1,4 +1,4 @@
-// Auto-purges old completed data so IndexedDB, and the Drive sync snapshot
+// Auto-purges old completed data so IndexedDB, and the cloud sync snapshot
 // built from it, don't grow forever with done-and-forgotten work.
 //
 // Scope: completed Next Actions / Waiting On items (completed + completedAt),

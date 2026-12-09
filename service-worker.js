@@ -1,6 +1,6 @@
 // Service worker for offline support. Bump CACHE_VERSION whenever any
 // precached file changes so clients pick up the update.
-const CACHE_VERSION = 'gtd-flow-v65';
+const CACHE_VERSION = 'gtd-flow-v66';
 const PRECACHE = [
   './',
   './index.html',
@@ -8,8 +8,9 @@ const PRECACHE = [
   './css/styles.css',
   './js/app.js',
   './js/db.js',
-  './js/drive.js',
+  './js/cloud.js',
   './js/sync.js',
+  './js/cleanup.js',
   './js/config.js',
   './js/seed.js',
   './js/router.js',
@@ -45,8 +46,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
 
-  // Only handle same-origin GET requests — let everything else (Google
-  // Identity Services, Drive API calls, etc.) go straight to the network.
+  // Only handle same-origin GET requests — let everything else (Supabase API
+  // calls, etc.) go straight to the network.
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {

@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>GTD Flow</title>
-<meta name="description" content="A complete Getting Things Done (GTD) app: Inbox, Clarify, Next Actions, Projects, Waiting For, Someday/Maybe, Calendar, Reference, Flywheel checklists, and Horizons of Focus — with automatic Google Drive backup." />
+<meta name="description" content="A complete Getting Things Done (GTD) app: Inbox, Clarify, Next Actions, Projects, Waiting For, Someday/Maybe, Calendar, Reference, Flywheel checklists, and Horizons of Focus — with cloud sync." />
 <meta name="theme-color" content="#1b6f6f" />
 <link rel="manifest" href="./manifest.json" />
 <link rel="icon" href="./icons/icon-192.png" />
@@ -13,7 +13,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="GTD Flow" />
 <link rel="stylesheet" href="./css/styles.css" />
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <div id="app-shell">
@@ -24,7 +23,7 @@
       <span class="logo-badge">GTD</span>
       <span class="brand-name">GTD Flow</span>
       <div class="topbar-spacer"></div>
-      <button id="reconnect-btn" class="btn btn-small reconnect-btn" hidden title="Google Drive sync is paused — tap to reconnect">Sync paused · Reconnect</button>
+      <button id="reconnect-btn" class="btn btn-small reconnect-btn" hidden title="Cloud sync is paused — tap to sign in again">Sync paused · Sign in</button>
       <button id="install-btn" class="btn btn-ghost btn-small" hidden>
         <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
         Install app

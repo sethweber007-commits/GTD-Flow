@@ -6,8 +6,8 @@ and engage — plus the full **Horizons of Focus** altitude model for
 connecting daily actions to long-term goals and purpose.
 
 No build step, no backend, no account required to use it. Your data lives
-in your browser (IndexedDB) and, optionally, is backed up automatically to
-a folder in your own Google Drive.
+in your browser (IndexedDB) and, optionally, is synced through your own
+Supabase project.
 
 ## What's included
 
@@ -67,17 +67,15 @@ level as an expandable section, so you can see the whole picture at once:
 - *(Projects and Next Actions above serve as the Runway and Ground level.)*
 
 **Sync & Backup**
-- Automatic two-way sync to Google Drive (via your own free OAuth client —
-  see `SETUP.md`) using the narrow `drive.file` scope, so the app can only
-  ever touch files it created. Once connected, it syncs on its own — after
+- Automatic two-way sync through your own free Supabase project (email +
+  password; see `SETUP.md`). Once signed in, it syncs on its own — after
   every change, whenever the app regains connectivity or comes back to the
   foreground, and every few minutes in the background — so multiple devices
-  signed into the same Drive stay caught up with each other with no manual
-  step.
-- Manual "Sync now" / "Back up now" / "Restore latest backup" in Settings
-  for an immediate, on-demand sync.
+  signed into the same account stay caught up with no manual step. Edits
+  merge record by record (last write wins), with delete tombstones.
+- Manual "Sync now" in Settings for an immediate, on-demand sync.
 - A local export/import `.json` file as a second safety net, independent
-  of Drive.
+  of cloud sync.
 
 **PWA essentials**
 - Live item-count badges in the left nav for Inbox, Next Actions, Projects,
@@ -128,9 +126,9 @@ gtd-pwa/
 │   ├── app.js              Bootstraps the app, routing, nav
 │   ├── router.js            Tiny hash router
 │   ├── db.js                IndexedDB data layer
-│   ├── drive.js              Google Drive backup
-│   ├── sync.js                Two-way Drive sync (merge + auto-sync triggers)
-│   ├── config.js              ← put your Google Client ID here
+│   ├── cloud.js              Supabase auth + snapshot transport
+│   ├── sync.js                Two-way sync (merge + auto-sync triggers)
+│   ├── config.js              ← put your Supabase URL + key here
 │   ├── seed.js                 First-run data
 │   ├── modal.js                 Reusable modal + item/project/section forms
 │   ├── utils.js                  Small shared helpers (incl. .md export)
@@ -140,12 +138,12 @@ gtd-pwa/
 │       │                          Waiting For, Someday, Calendar,
 │       │                          Reference, Flywheel
 │       ├── horizons.js             Purpose/Vision/Goals/Areas, one accordion tab
-│       └── settings.js              Drive backup UI, contexts, data tools
-├── SETUP.md                Hosting + Google Drive OAuth setup (read this first)
+│       └── settings.js              Cloud sync UI, contexts, data tools
+├── SETUP.md                Hosting + Supabase setup (read this first)
 └── README.md               This file
 ```
 
 ## Getting started
 
 See **`SETUP.md`** — it walks through hosting the app and (optionally)
-enabling automatic Google Drive backup.
+enabling cloud sync.

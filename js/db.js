@@ -1,6 +1,6 @@
 // IndexedDB data layer for the GTD PWA.
 // Single database, several object stores. A tiny pub/sub lets other modules
-// (like the Google Drive backup module) react whenever data changes.
+// (like the cloud sync module) react whenever data changes.
 
 const DB_NAME = 'gtd-pwa-db';
 const DB_VERSION = 7;
@@ -209,7 +209,7 @@ export const DB = {
     return r ? r.value : null;
   },
 
-  // Full snapshot for Drive backup / restore.
+  // Full snapshot for cloud sync / local backup.
   async exportAll() {
     const data = { version: DB_VERSION, exportedAt: new Date().toISOString(), stores: {} };
     for (const name of Object.keys(STORES)) {
@@ -246,7 +246,7 @@ export const DB = {
   // (see js/sync.js's mergeSnapshots) — same clear-then-repopulate mechanics
   // as importAll, but for a computed winning set rather than a raw file, and
   // scoped to just the stores passed in (sync never touches 'meta', which
-  // holds per-device state like driveFileId).
+  // holds per-device state like lastSyncAt).
   async applyMerged(storesData) {
     const db = await openDB();
     const storeNames = Object.keys(storesData);

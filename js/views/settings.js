@@ -1,6 +1,6 @@
 import { DB } from '../db.js';
 import { el, toast, formatDateTime } from '../utils.js';
-import { Drive } from '../drive.js';
+import { Cloud } from '../cloud.js';
 import { Sync } from '../sync.js';
 import { confirmModal } from '../modal.js';
 import { CONFIG } from '../config.js';
@@ -17,73 +17,84 @@ function root() {
   return document.getElementById('view-root');
 }
 
-// The router has no view-unmount hook, and Drive.onStatus subscriptions
+// The router has no view-unmount hook, and Cloud.onStatus subscriptions
 // live for as long as the tab does — so without unsubscribing the previous
 // render's listener here, every visit to Settings would pile on another
 // listener still holding onto that render's (by then detached) DOM nodes,
 // forever, for the life of the session.
-let unsubDrive = null;
+let unsubCloud = null;
 
 export async function renderSettings() {
-  if (unsubDrive) { unsubDrive(); unsubDrive = null; }
+  if (unsubCloud) { unsubCloud(); unsubCloud = null; }
 
   const r = root();
   r.innerHTML = '';
   r.appendChild(el('div', { class: 'page-header' }, [el('h1', {}, 'Settings')]));
 
-  // --- Google Drive backup ---
-  const driveCard = el('div', { class: 'card' }, [cardTitle('cloud', 'Google Drive backup')]);
+  // --- Cloud sync (Supabase) ---
+  const cloudCard = el('div', { class: 'card' }, [cardTitle('cloud', 'Cloud sync')]);
   const statusRow = el('p', { class: 'item-notes' });
   const btnRow = el('div', { class: 'form-actions form-actions-left' });
-  driveCard.appendChild(statusRow);
-  driveCard.appendChild(el('p', { class: 'hint' }, 'Once connected, this syncs automatically in the background — after every change, whenever you reopen the app, and every few minutes while it’s open. "Sync now" is only there for an immediate on-demand sync.'));
-  driveCard.appendChild(btnRow);
-  r.appendChild(driveCard);
+  cloudCard.appendChild(statusRow);
+  cloudCard.appendChild(el('p', { class: 'hint' }, 'Once signed in, this syncs automatically in the background — after every change, whenever you reopen the app, and every few minutes while it’s open. "Sync now" is only there for an immediate on-demand sync. Use the same email and password on each device.'));
+  r.appendChild(cloudCard);
 
-  async function paintDriveUI(status) {
+  const emailInput = el('input', { type: 'email', autocomplete: 'username', placeholder: 'you@example.com', required: 'required' });
+  const passwordInput = el('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Password (8+ characters)', required: 'required', minlength: '8' });
+  const authForm = el('form', {}, [
+    el('label', { class: 'field' }, ['Email', emailInput]),
+    el('label', { class: 'field' }, ['Password', passwordInput]),
+  ]);
+  const signInBtn = el('button', { class: 'btn btn-primary', type: 'submit' }, 'Sign in');
+  const signUpBtn = el('button', { class: 'btn btn-ghost', type: 'button' }, 'Create account');
+  authForm.appendChild(el('div', { class: 'form-actions form-actions-left' }, [signInBtn, signUpBtn]));
+
+  async function runAuth(fn, okMessage) {
+    if (!authForm.reportValidity()) return;
+    signInBtn.disabled = signUpBtn.disabled = true;
+    try {
+      await fn(emailInput.value.trim(), passwordInput.value);
+      passwordInput.value = '';
+      toast(okMessage);
+    } catch (e) {
+      toast(e.message || 'Sign-in failed', 'error');
+    }
+    signInBtn.disabled = signUpBtn.disabled = false;
+  }
+  authForm.addEventListener('submit', (e) => { e.preventDefault(); runAuth((em, pw) => Cloud.signIn(em, pw), 'Signed in'); });
+  signUpBtn.addEventListener('click', () => runAuth((em, pw) => Cloud.signUp(em, pw), 'Account created'));
+
+  async function paintCloudUI(status) {
     const lastSyncAt = await DB.getMeta('lastSyncAt');
     statusRow.textContent = status.message
-      + (lastSyncAt ? ` · Last synced ${formatDateTime(lastSyncAt)}` : (status.lastBackupAt ? ` · Last backup ${formatDateTime(status.lastBackupAt)}` : ''));
+      + (status.email ? ` as ${status.email}` : '')
+      + (lastSyncAt ? ` · Last synced ${formatDateTime(lastSyncAt)}` : '');
     btnRow.innerHTML = '';
-    if (!Drive.isConfigured()) {
-      btnRow.appendChild(el('p', { class: 'hint' }, 'Add your Google OAuth Client ID in js/config.js to enable this — see SETUP.md.'));
+    authForm.remove();
+    btnRow.remove();
+    if (!Cloud.isConfigured()) {
+      cloudCard.appendChild(el('p', { class: 'hint' }, 'Add your Supabase URL and publishable key in js/config.js to enable this — see SETUP.md.'));
       return;
     }
-    if (status.state === 'signed-in' || status.state === 'backing-up' || status.state === 'error') {
-      btnRow.appendChild(el('button', { class: 'btn btn-primary', onclick: () => Sync.syncNow().then(() => { toast('Synced'); paintDriveUI(Drive.getStatus()); }).catch(() => toast('Sync failed', 'error')) }, 'Sync now'));
-      btnRow.appendChild(el('button', { class: 'btn btn-ghost', onclick: () => Drive.backupNow().then(() => toast('Backed up')).catch(() => toast('Backup failed', 'error')) }, 'Back up now'));
-      btnRow.appendChild(
-        el('button', { class: 'btn btn-ghost', onclick: async () => {
-          if (await confirmModal('This replaces all local data with your latest Drive backup. Continue?')) {
-            try { await Drive.restoreLatest(); toast('Restored from Drive'); location.reload(); }
-            catch (e) { toast(e.message, 'error'); }
-          }
-        } }, 'Restore latest backup')
-      );
-      btnRow.appendChild(el('button', { class: 'btn btn-ghost', onclick: () => Drive.signOut().then(() => toast('Disconnected')) }, 'Disconnect'));
+    if (status.state === 'signed-in') {
+      btnRow.appendChild(el('button', { class: 'btn btn-primary', onclick: () => Sync.syncNow().then(() => { toast('Synced'); paintCloudUI(Cloud.getStatus()); }).catch((e) => toast(e?.message || 'Sync failed', 'error')) }, 'Sync now'));
+      btnRow.appendChild(el('button', { class: 'btn btn-ghost', onclick: () => Cloud.signOut().then(() => toast('Signed out')) }, 'Sign out'));
+      cloudCard.appendChild(btnRow);
     } else {
-      btnRow.appendChild(
-        el('button', { class: 'btn btn-primary', onclick: async () => {
-          try { await Drive.signIn(); toast('Connected to Google Drive'); }
-          catch (e) { toast(e.message, 'error'); }
-        } }, 'Connect Google Drive')
-      );
+      cloudCard.appendChild(authForm);
     }
   }
 
-  unsubDrive = Drive.onStatus(paintDriveUI);
+  unsubCloud = Cloud.onStatus(paintCloudUI);
 
-  // Settings is "the backup section" — the one place a silent Google
-  // reconnect (which can still flash a native browser account UI) is
-  // allowed to happen without the user having clicked Connect this
-  // session. See Drive.reconnectIfNeeded for why this isn't done on app
-  // startup.
-  Drive.reconnectIfNeeded().catch((e) => console.warn('Drive reconnect:', e.message));
+  // Renew a lapsed session right away when Settings opens, so the card
+  // shows the true state (or the sign-in form) instead of a stale one.
+  Cloud.reconnectIfNeeded().catch((e) => console.warn('Cloud reconnect:', e.message));
 
-  // --- Local backup (belt & suspenders alongside Drive) ---
+  // --- Local backup (belt & suspenders alongside cloud sync) ---
   const localCard = el('div', { class: 'card' }, [
     cardTitle('save', 'Local backup file'),
-    el('p', { class: 'item-notes' }, 'Works with or without Google Drive connected — a good extra safety net.'),
+    el('p', { class: 'item-notes' }, 'Works with or without cloud sync — a good extra safety net.'),
     el('div', { class: 'form-actions form-actions-left' }, [
       el('button', { class: 'btn btn-ghost', onclick: exportLocal }, iconLabel('download', 'Download backup (.json)')),
       el('label', { class: 'btn btn-ghost file-btn' }, ['Restore from file…', el('input', { type: 'file', accept: 'application/json', style: 'display:none', onchange: importLocal })]),
@@ -113,7 +124,7 @@ export async function renderSettings() {
         el('strong', {}, 'Reference'),
         ' in the nav for the in-app filing system this app is modeled on.',
       ]),
-      el('p', { class: 'item-notes' }, 'All your data lives on this device (IndexedDB) and, if connected, in a folder named "' + CONFIG.DRIVE_BACKUP_FOLDER + '" in your own Google Drive. Nothing is sent to any other server.'),
+      el('p', { class: 'item-notes' }, 'All your data lives on this device (IndexedDB) and, if you sign in, is also synced to your account on Supabase. Nothing is sent anywhere else.'),
     ])
   );
 }
