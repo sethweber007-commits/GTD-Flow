@@ -55,7 +55,9 @@ export function occursOn(ev, day) {
   const diff = daysBetween(ev.date, day);
   const start = parseDay(ev.date), d = parseDay(day);
   switch (r.freq) {
-    case 'daily': return diff % n === 0;
+    // Daily events are shown only on their start date — they don't repeat
+    // onto every following day (or pile up in the Inbox).
+    case 'daily': return diff === 0;
     case 'weekly': {
       const days = r.days?.length ? r.days : [start.getDay()];
       const weekIdx = Math.floor((diff + start.getDay()) / 7);
@@ -101,6 +103,14 @@ async function toggleComplete(ev, day, done) {
   const completions = { ...(ev.completions || {}) };
   if (done) completions[day] = true; else delete completions[day];
   await DB.put('events', { ...ev, completions });
+  // An event made from a Next Action ("Add to Calendar") completes that
+  // action when the event is completed, and reopens it when un-completed.
+  if (ev.actionId) {
+    const item = await DB.get('items', ev.actionId);
+    if (item && !!item.completed !== !!done) {
+      await DB.put('items', { ...item, completed: !!done, completedAt: done ? new Date().toISOString() : null });
+    }
+  }
 }
 
 // ---- Inbox integration ----
@@ -130,9 +140,9 @@ export async function eventsForToday() {
 export async function setOccurrenceDone(ev, day, done) { await toggleComplete(ev, day, done); }
 
 // ---- event form ----
-export function openEventForm({ event = null, date, title = '', onSaved }) {
+export function openEventForm({ event = null, date, title = '', notes = '', actionId = null, onSaved }) {
   const isEdit = !!event;
-  const data = event || { title, date: date || dayStr(new Date()), allDay: true, startTime: '09:00', endTime: '10:00', color: EVENT_COLORS[0][0], notes: '', recur: null };
+  const data = event || { title, date: date || dayStr(new Date()), allDay: true, startTime: '09:00', endTime: '10:00', color: EVENT_COLORS[0][0], notes, recur: null, ...(actionId ? { actionId } : {}) };
   const r = data.recur || { freq: 'weekly', interval: 1, days: [], until: '' };
   const field = (label, ...kids) => el('label', { class: 'field' }, [el('span', {}, label), ...kids]);
 
@@ -297,11 +307,13 @@ export async function renderCalendar({ footer } = {}) {
   ]));
 
   const goDay = (d) => { state.cursor = d; state.view = 'day'; rerender(); };
+  // Month view: clicking a day opens the event editor for that day.
+  const addOnDay = (d) => openEventForm({ date: dayStr(d), onSaved: rerender });
   if (state.view === 'month') {
     const first = new Date(c.getFullYear(), c.getMonth(), 1, 12);
     const gridStart = addDays(first, -first.getDay());
     const box = el('div', { class: 'cal-month' }, DAY_NAMES.map((n) => el('div', { class: 'cal-dow' }, n)));
-    for (let w = 0; w < 6; w++) box.appendChild(weekRow(events, addDays(gridStart, w * 7), { month: c.getMonth(), today, maxLanes: 3, rerender, goDay }));
+    for (let w = 0; w < 6; w++) box.appendChild(weekRow(events, addDays(gridStart, w * 7), { month: c.getMonth(), today, maxLanes: 3, rerender, goDay: addOnDay }));
     r.appendChild(box);
   } else if (state.view === 'week') {
     r.appendChild(weekRow(events, addDays(c, -c.getDay()), { today, maxLanes: 99, header: true, rerender, goDay }));

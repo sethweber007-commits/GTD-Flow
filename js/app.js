@@ -17,7 +17,7 @@ import {
   renderReference,
   renderFlywheel,
 } from './views/workflow.js';
-import { eventsForToday } from './views/calendar.js';
+import { renderQuickReference } from './views/quicklists.js';
 import { renderGoals } from './views/goals.js';
 import { renderHorizons } from './views/horizons.js';
 import { renderSettings } from './views/settings.js';
@@ -41,6 +41,7 @@ async function main() {
   // Old deep link from the section's brief stint as "To-Do Schedule".
   route('/schedule', () => navigate('/calendar'));
   route('/reference', renderReference);
+  route('/quick-reference', renderQuickReference);
   route('/flywheel', renderFlywheel);
   route('/review', () => navigate('/flywheel'));
   route('/todays-plan', () => navigate('/next-actions'));
@@ -132,17 +133,13 @@ function paintBadge(id, count) {
 // filters those views use); Projects counts active projects that are
 // stalled — no open next action or waiting-on item — same "stalled" flag
 // the Projects page badges onto each row, so the sidebar surfaces exactly
-// what needs a next action added;
-// Calendar counts standalone calendar items still waiting to be scheduled
-// (same "pending" set renderSchedule shows above the fold) — Next Actions
-// no longer factor in, since they don't show up on the Calendar page.
+// what needs a next action added. (The Calendar link has no counter.)
 async function updateNavBadges() {
-  const [inboxItems, allActions, waitingItems, projects, calendarItems] = await Promise.all([
+  const [inboxItems, allActions, waitingItems, projects] = await Promise.all([
     DB.getByIndex('items', 'type', 'inbox'),
     DB.getByIndex('items', 'type', 'next-action'),
     DB.getByIndex('items', 'type', 'waiting-for'),
     DB.getAll('projects'),
-    eventsForToday(),
   ]);
   paintBadge('inbox-badge', inboxItems.length);
   paintBadge('next-actions-badge', allActions.filter((i) => !i.completed).length);
@@ -150,7 +147,6 @@ async function updateNavBadges() {
   const openProjectItems = [...allActions, ...waitingItems].filter((i) => !i.completed);
   const stalledProjects = projects.filter((p) => p.status === 'active' && !openProjectItems.some((i) => i.projectId === p.id));
   paintBadge('projects-badge', stalledProjects.length);
-  paintBadge('calendar-badge', calendarItems.filter((o) => !o.done).length);
 }
 
 let deferredInstallPrompt = null;

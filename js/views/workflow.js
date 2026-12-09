@@ -42,7 +42,7 @@ function iconLabel(icon, text, size = 15) {
   return [el('span', { html: iconSvg(icon, size) }), ' ' + text];
 }
 
-function itemRow(item, { onComplete, onEdit, onDelete, onSomeday, onImportant, meta, projectLabel } = {}) {
+function itemRow(item, { onComplete, onEdit, onDelete, onSomeday, onImportant, onCalendar, meta, projectLabel } = {}) {
   return el('div', { class: 'item-row' + (item.completed ? ' completed' : '') + (item.important ? ' important' : '') }, [
     onComplete
       ? el('input', { type: 'checkbox', checked: item.completed || false, onchange: () => onComplete(item) })
@@ -66,11 +66,19 @@ function itemRow(item, { onComplete, onEdit, onDelete, onSomeday, onImportant, m
             onclick: () => onImportant(item),
           })
         : null,
+      onCalendar ? el('button', { class: 'icon-btn', title: 'Add to Calendar', html: iconSvg('calendar', 16), onclick: () => onCalendar(item) }) : null,
       onSomeday ? el('button', { class: 'icon-btn', title: 'Send to Someday/Maybe', html: iconSvg('moon', 16), onclick: () => onSomeday(item) }) : null,
       onEdit ? el('button', { class: 'icon-btn', title: 'Edit', html: iconSvg('edit', 16), onclick: () => onEdit(item) }) : null,
       onDelete ? el('button', { class: 'icon-btn', title: 'Delete', html: iconSvg('trash', 16), onclick: () => onDelete(item) }) : null,
     ].filter(Boolean)),
   ].filter(Boolean));
+}
+
+// Opens the calendar event editor pre-filled from a Next Action. The action
+// stays on the list; completing the event later completes the action too
+// (see toggleComplete in calendar.js).
+function addActionToCalendar(item, onDone) {
+  openEventForm({ title: item.title, notes: item.notes || '', actionId: item.id, onSaved: onDone });
 }
 
 // Sends a Next Action straight to Someday/Maybe — no full editor, just a
@@ -624,6 +632,7 @@ export async function renderNextActions() {
             },
             onImportant: (it) => toggleImportant(it, () => refresh(renderNextActions)),
             onSomeday: (it) => sendItemToSomeday(it, () => refresh(renderNextActions)),
+            onCalendar: (it) => addActionToCalendar(it, () => refresh(renderNextActions)),
             onEdit: (it) => openItemForm({ item: it, type: 'next-action', onSaved: () => refresh(renderNextActions) }),
             onDelete: async (it) => { if (await confirmModal(`Delete "${it.title}"?`)) { await DB.remove('items', it.id); refresh(renderNextActions); } },
           })
@@ -662,6 +671,7 @@ export async function renderNextActions() {
             },
             onImportant: (it) => toggleImportant(it, () => refresh(renderNextActions)),
             onSomeday: (it) => sendItemToSomeday(it, () => refresh(renderNextActions)),
+            onCalendar: (it) => addActionToCalendar(it, () => refresh(renderNextActions)),
             onEdit: (it) => openItemForm({ item: it, type: 'next-action', onSaved: () => refresh(renderNextActions) }),
             onDelete: async (it) => { if (await confirmModal(`Delete "${it.title}"?`)) { await DB.remove('items', it.id); refresh(renderNextActions); } },
           })
@@ -868,6 +878,9 @@ export async function renderProjectDetail(id) {
       : el('a', { href: '#/projects', class: 'back-link' }, '← All projects')
   );
   r.appendChild(el('p', { class: 'badge' }, statusLabel(project.status)));
+  if (project.definitionOfDone) {
+    r.appendChild(el('div', { class: 'project-dod' }, [el('strong', {}, 'Done when: '), project.definitionOfDone]));
+  }
   if (project.notes) r.appendChild(el('p', { class: 'item-notes' }, project.notes));
 
   const nextActions = items.filter((i) => i.type === 'next-action').sort((a, b) => (a.completed === b.completed ? 0 : a.completed ? 1 : -1));
@@ -902,6 +915,7 @@ export async function renderProjectDetail(id) {
       },
       onImportant: (it) => toggleImportant(it, refreshMe),
       onSomeday: (it) => sendItemToSomeday(it, refreshMe),
+      onCalendar: (it) => addActionToCalendar(it, refreshMe),
       onEdit: (it) => openItemForm({ item: it, type: it.type, onSaved: refreshMe }),
       onDelete: async (it) => { if (await confirmModal(`Delete "${it.title}"?`)) { await DB.remove('items', it.id); refreshMe(); } },
     })

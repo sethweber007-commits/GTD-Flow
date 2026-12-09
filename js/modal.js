@@ -214,12 +214,13 @@ export async function openItemForm({ item = null, type, defaults = {}, onSaved, 
 export async function openProjectForm({ project = null, onSaved }) {
   const areas = await DB.getAll('areasOfFocus');
   const isEdit = !!project;
-  const data = project || { title: '', outcome: '', status: 'active', notes: '', areaOfFocusId: null };
+  const data = project || { title: '', outcome: '', definitionOfDone: '', status: 'active', notes: '', areaOfFocusId: null };
 
   const form = el('form', { class: 'form' }, [
     el('h3', {}, isEdit ? 'Edit project' : 'New project'),
     field('Project title', el('input', { type: 'text', name: 'title', required: true, value: data.title || '' })),
     field('Desired outcome', el('textarea', { name: 'outcome', rows: 2, placeholder: 'What does "done" look like?' }, data.outcome || '')),
+    field('Definition of done', el('textarea', { name: 'definitionOfDone', rows: 2, placeholder: 'Done when… (the concrete test that this project is finished)' }, data.definitionOfDone || '')),
     field('Status', selectEl('status', ['active', 'on-hold', 'someday', 'completed'], data.status)),
     field('Role (optional)', selectEl('areaOfFocusId', areas.map((a) => a.title), areas.find((a) => a.id === data.areaOfFocusId)?.title, areas)),
     field('Notes', el('textarea', { name: 'notes', rows: 2 }, data.notes || '')),
@@ -236,6 +237,7 @@ export async function openProjectForm({ project = null, onSaved }) {
     record.title = fd.get('title')?.trim();
     if (!record.title) return;
     record.outcome = fd.get('outcome')?.trim() || '';
+    record.definitionOfDone = fd.get('definitionOfDone')?.trim() || '';
     const newStatus = fd.get('status');
     // Tracks when the project actually became completed (distinct from
     // updatedAt, which changes on every edit) — used by cleanup.js to know

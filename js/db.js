@@ -3,7 +3,7 @@
 // (like the Google Drive backup module) react whenever data changes.
 
 const DB_NAME = 'gtd-pwa-db';
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 
 const STORES = {
   items: { keyPath: 'id', indexes: ['type', 'context', 'projectId', 'tickleDate', 'calendarDate', 'completed', 'category', 'sectionId'] },
@@ -20,6 +20,8 @@ const STORES = {
   // Calendar events (js/views/calendar.js), incl. recurrence + per-day completions.
   events: { keyPath: 'id', indexes: ['date'] },
   flywheel: { keyPath: 'id', indexes: [] },
+  // Quick Reference lists (js/views/quicklists.js): named lists of short items.
+  quickLists: { keyPath: 'id', indexes: [] },
   meta: { keyPath: 'key', indexes: [] },
   // Delete records, kept separately from their original store so a
   // deletion can be told apart from "never existed" when reconciling two
