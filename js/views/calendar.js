@@ -23,9 +23,6 @@ function inkFor(hex) {
   return lum > 150 ? '#1f2723' : '#fff';
 }
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-// Recurring events that were missed roll into the Inbox only this far back,
-// so a daily event ignored for months can't bury the Today card.
-const RECURRING_ROLLOVER_DAYS = 30;
 
 // ---- date helpers (all local time, noon-anchored to dodge DST edges) ----
 export function dayStr(d) {
@@ -55,9 +52,7 @@ export function occursOn(ev, day) {
   const diff = daysBetween(ev.date, day);
   const start = parseDay(ev.date), d = parseDay(day);
   switch (r.freq) {
-    // Daily events are shown only on their start date — they don't repeat
-    // onto every following day (or pile up in the Inbox).
-    case 'daily': return diff === 0;
+    case 'daily': return diff % n === 0;
     case 'weekly': {
       const days = r.days?.length ? r.days : [start.getDay()];
       const weekIdx = Math.floor((diff + start.getDay()) / 7);
@@ -120,13 +115,15 @@ async function toggleComplete(ev, day, done) {
 export async function eventsForToday() {
   const events = await DB.getAll('events');
   const today = dayStr(new Date());
-  const floor = dayStr(addDays(new Date(), -RECURRING_ROLLOVER_DAYS));
   const short = (ds) => parseDay(ds).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const out = [];
   for (const ev of events) {
-    const from = ev.recur && ev.date < floor ? floor : ev.date;
+    // Like Google Calendar, a recurring event never rolls over: each day's
+    // occurrence is its own, and a missed one just lapses. Only one-off events
+    // carry over until completed.
+    const from = ev.recur ? dayStr(addDays(new Date(), -spanDays(ev))) : ev.date;
     for (const o of occurrencesBetween([ev], from, today)) {
-      if (o.s > today) continue;
+      if (o.s > today || (ev.recur && o.e < today)) continue;
       const done = !!ev.completions?.[o.s];
       // A finished occurrence only stays (struck through, so it can be
       // unchecked) while today is still inside its span.
@@ -307,13 +304,11 @@ export async function renderCalendar({ footer } = {}) {
   ]));
 
   const goDay = (d) => { state.cursor = d; state.view = 'day'; rerender(); };
-  // Month view: clicking a day opens the event editor for that day.
-  const addOnDay = (d) => openEventForm({ date: dayStr(d), onSaved: rerender });
   if (state.view === 'month') {
     const first = new Date(c.getFullYear(), c.getMonth(), 1, 12);
     const gridStart = addDays(first, -first.getDay());
     const box = el('div', { class: 'cal-month' }, DAY_NAMES.map((n) => el('div', { class: 'cal-dow' }, n)));
-    for (let w = 0; w < 6; w++) box.appendChild(weekRow(events, addDays(gridStart, w * 7), { month: c.getMonth(), today, maxLanes: 3, rerender, goDay: addOnDay }));
+    for (let w = 0; w < 6; w++) box.appendChild(weekRow(events, addDays(gridStart, w * 7), { month: c.getMonth(), today, maxLanes: 3, rerender, goDay }));
     r.appendChild(box);
   } else if (state.view === 'week') {
     r.appendChild(weekRow(events, addDays(c, -c.getDay()), { today, maxLanes: 99, header: true, rerender, goDay }));
