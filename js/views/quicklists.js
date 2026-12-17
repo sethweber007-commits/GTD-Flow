@@ -1,4 +1,4 @@
-// Quick Reference: small named lists (e.g. "Books I'm reading") for things
+// Books: small named lists (e.g. "Books I'm reading") for things
 // you want to keep track of at a glance that aren't actions or projects.
 // Record: { id, title, items: [{ id, text, done }] } in the 'quickLists' store.
 import { DB } from '../db.js';
@@ -89,13 +89,13 @@ function listCard(list, rerender) {
   ]);
 }
 
-export async function renderQuickReference() {
+export async function renderBooks() {
   const r = document.getElementById('view-root');
   const lists = (await DB.getAll('quickLists')).sort((a, b) => (a.order || 0) - (b.order || 0));
-  const rerender = () => renderQuickReference();
+  const rerender = () => renderBooks();
   r.innerHTML = '';
   r.appendChild(el('div', { class: 'page-header' }, [
-    el('div', {}, [el('h1', {}, 'Books'), el('p', { class: 'subtitle' }, "Short lists to keep handy — books you're reading, movies to watch, and so on.")]),
+    el('div', {}, [el('h1', {}, 'Books'), el('p', { class: 'subtitle' }, "Keep lists of the books you're reading, want to read, or have finished.")]),
     el('div', { class: 'page-actions' }, [
       el('button', { class: 'btn btn-primary', onclick: () => openListForm({ onSaved: rerender }) }, [el('span', { html: iconSvg('plus', 15) }), ' New list']),
     ]),

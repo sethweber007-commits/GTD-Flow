@@ -17,7 +17,7 @@ import {
   renderReference,
   renderFlywheel,
 } from './views/workflow.js';
-import { renderQuickReference } from './views/quicklists.js';
+import { renderBooks } from './views/quicklists.js';
 import { renderGoals } from './views/goals.js';
 import { renderHorizons } from './views/horizons.js';
 import { renderSettings } from './views/settings.js';
@@ -41,7 +41,9 @@ async function main() {
   // Old deep link from the section's brief stint as "To-Do Schedule".
   route('/schedule', () => navigate('/calendar'));
   route('/reference', renderReference);
-  route('/quick-reference', renderQuickReference);
+  route('/books', renderBooks);
+  // Old deep link from when the section was called "Quick Reference".
+  route('/quick-reference', () => navigate('/books'));
   route('/flywheel', renderFlywheel);
   route('/review', () => navigate('/flywheel'));
   route('/todays-plan', () => navigate('/next-actions'));

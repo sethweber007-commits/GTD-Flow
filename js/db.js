@@ -20,7 +20,7 @@ const STORES = {
   // Calendar events (js/views/calendar.js), incl. recurrence + per-day completions.
   events: { keyPath: 'id', indexes: ['date'] },
   flywheel: { keyPath: 'id', indexes: [] },
-  // Quick Reference lists (js/views/quicklists.js): named lists of short items.
+  // Books lists (js/views/quicklists.js): named lists of short items.
   quickLists: { keyPath: 'id', indexes: [] },
   meta: { keyPath: 'key', indexes: [] },
   // Delete records, kept separately from their original store so a
