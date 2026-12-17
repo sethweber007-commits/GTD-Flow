@@ -95,7 +95,7 @@ export async function renderQuickReference() {
   const rerender = () => renderQuickReference();
   r.innerHTML = '';
   r.appendChild(el('div', { class: 'page-header' }, [
-    el('div', {}, [el('h1', {}, 'Quick Reference'), el('p', { class: 'subtitle' }, "Short lists to keep handy — books you're reading, movies to watch, and so on.")]),
+    el('div', {}, [el('h1', {}, 'Books'), el('p', { class: 'subtitle' }, "Short lists to keep handy — books you're reading, movies to watch, and so on.")]),
     el('div', { class: 'page-actions' }, [
       el('button', { class: 'btn btn-primary', onclick: () => openListForm({ onSaved: rerender }) }, [el('span', { html: iconSvg('plus', 15) }), ' New list']),
     ]),
