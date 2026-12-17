@@ -119,11 +119,12 @@ export async function eventsForToday() {
   const out = [];
   for (const ev of events) {
     // Like Google Calendar, a recurring event never rolls over: each day's
-    // occurrence is its own, and a missed one just lapses. Only one-off events
+    // occurrence is its own, and a missed one just lapses, and only the occurrence starting today shows (not
+    // earlier repeats of a multi-day event). Only one-off events
     // carry over until completed.
-    const from = ev.recur ? dayStr(addDays(new Date(), -spanDays(ev))) : ev.date;
+    const from = ev.recur ? today : ev.date;
     for (const o of occurrencesBetween([ev], from, today)) {
-      if (o.s > today || (ev.recur && o.e < today)) continue;
+      if (o.s > today || (ev.recur && o.s !== today)) continue;
       const done = !!ev.completions?.[o.s];
       // A finished occurrence only stays (struck through, so it can be
       // unchecked) while today is still inside its span.
